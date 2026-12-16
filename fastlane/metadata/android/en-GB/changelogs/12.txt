@@ -1,0 +1,1 @@
+• Fixed a crash when turning on Crossfade on phones that can't set a live wallpaper. There, Crossfade is no longer shown.
