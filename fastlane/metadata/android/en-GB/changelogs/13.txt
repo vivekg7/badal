@@ -1,0 +1,1 @@
+• Fixed a rare crash when settings that change the wallpaper on each lock, or a mode's cue, were turned on and off in quick succession.
