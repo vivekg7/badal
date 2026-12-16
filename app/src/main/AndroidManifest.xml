@@ -14,6 +14,16 @@
       the phone. No backup either: Android's would upload every picture copy.
     -->
 
+    <!-- Crossfade asks whether the phone has a live wallpaper picker before offering itself. -->
+    <queries>
+        <intent>
+            <action android:name="android.service.wallpaper.CHANGE_LIVE_WALLPAPER" />
+        </intent>
+        <intent>
+            <action android:name="android.service.wallpaper.LIVE_WALLPAPER_CHOOSER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".App"
         android:allowBackup="false"

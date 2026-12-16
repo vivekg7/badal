@@ -71,6 +71,15 @@ do with a still wallpaper. On the emulator the palette followed each change.
 - Samsung's wallpaper dimming in dark mode applies to still wallpapers only
   (001); with Crossfade on, use Darken instead.
 
+## Phones without a live wallpaper picker
+
+Some Android 15 and 16 builds (Infinix, Tecno, Redmi, Honor) answer neither
+`ACTION_CHANGE_LIVE_WALLPAPER` nor `ACTION_LIVE_WALLPAPER_CHOOSER`, so turning
+Crossfade on crashed there: 91% of 0.8.0's crash events on Play, 23 users. The
+switch now shows only when one of the two resolves (declared in `<queries>`, as
+package visibility requires), or while Badal is already live so it can be
+turned off. A toast covers a picker that vanishes between the check and the tap.
+
 ## Rejected
 
 - **Crossfade by setting intermediate still wallpapers:** each `setBitmap`

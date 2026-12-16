@@ -161,13 +161,18 @@ fun ScreenPage(
             SliderSetting(Icons.Blur, "Blur", r.blur, max = 100) { v -> edit { it.copy(blur = v) } }
             SliderSetting(Icons.Gray, "Grayscale", r.gray, max = 100) { v -> edit { it.copy(gray = v) } }
             if (screen == Screen.LOCK) SliderSetting(Icons.Shade, "Shade", r.shade) { v -> edit { it.copy(shade = v) } }
-            if (r.enabled || live) {
+            val chooser = remember { liveChooser(context) }
+            if (live || (r.enabled && chooser != null)) {
                 SwitchSetting(Icons.Fade, "Crossfade", live) { on ->
-                    if (on) {
+                    if (on && chooser != null) {
                         val where = if (screen == Screen.HOME) "Home screen" else "Lock screen"
-                        Toast.makeText(context, "Choose “$where”", Toast.LENGTH_LONG).show()
-                        chooseLive(context)
-                    } else {
+                        try {
+                            context.startActivity(chooser)
+                            Toast.makeText(context, "Choose “$where”", Toast.LENGTH_LONG).show()
+                        } catch (e: ActivityNotFoundException) {
+                            Toast.makeText(context, "This phone can't set a live wallpaper", Toast.LENGTH_LONG).show()
+                        }
+                    } else if (!on) {
                         live = false
                         app.scope.launch { app.engine.still(screen) }
                     }
@@ -199,15 +204,17 @@ fun ScreenPage(
     }
 }
 
-/** The system's preview of Badal's live wallpaper, where the user sets it (plan 004). */
-private fun chooseLive(context: Context) {
-    val badal = ComponentName(context, LiveWallpaper::class.java)
-    try {
-        context.startActivity(Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, badal))
-    } catch (e: ActivityNotFoundException) {
-        context.startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
-    }
-}
+/**
+ * Where the user sets Badal as the live wallpaper (plan 004): the system's preview of it, else the
+ * list of live wallpapers, else null. Some phones (Infinix, Tecno, Redmi, Honor) have neither, and
+ * there Crossfade isn't offered.
+ */
+private fun liveChooser(context: Context): Intent? =
+    listOf(
+        Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+            .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, ComponentName(context, LiveWallpaper::class.java)),
+        Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER),
+    ).firstOrNull { context.packageManager.resolveActivity(it, 0) != null }
 
 /** The current picture as the screen shows it (tap to see it full screen), when it changes next, and Previous / Next. */
 @Composable

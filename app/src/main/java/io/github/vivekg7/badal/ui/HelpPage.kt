@@ -80,7 +80,8 @@ private val help =
                 "What is Crossfade?" to
                     "The picture fades into the next instead of switching, when a change happens while you're looking. Badal " +
                     "becomes that screen's live wallpaper: in the preview that opens, tap Set wallpaper and choose the screen " +
-                    "you turned it on for. Turn it off to go back to a still wallpaper.",
+                    "you turned it on for. Turn it off to go back to a still wallpaper. Some phones can't set a live " +
+                    "wallpaper; there Crossfade isn't shown.",
                 "Crossfade is on, but Samsung's dark mode doesn't dim the wallpaper" to
                     "One UI dims only still wallpapers. Use Darken instead.",
             ),
