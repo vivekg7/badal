@@ -3,7 +3,8 @@
 Status: planned (2026-12-16). Built on the Android 17 emulator (2026-12-16):
 step 1, the nine patterns and fluted glass, from contact sheets; step 2,
 colours from a photo and harmonies; step 3, generating albums, Clear
-unstarred designs and Not this one.
+unstarred designs and Not this one; step 4, double-tap for next, home screen
+only. The Galaxy A35 is still to be tried.
 
 ## Problem
 
@@ -156,6 +157,19 @@ together, mean Next for that screen.
 - **Off by default:** a launcher may already use double-tap, to lock the
   screen (One UI, Pixel). Whether the launcher still passes taps on, and
   whether the lock screen passes any, is to be checked on the A35.
+
+**As built (step 4):**
+
+- **Android 17's lock screen passes no taps** to its wallpaper: on the
+  emulator, with Badal live there and the keyguard showing, a double-tap did
+  nothing. So the setting is offered on the Home tab only. It stays a
+  `Rotation` field, so the lock screen can have it later without changing
+  saved state, if One UI turns out to pass taps.
+- **On the home screen it works** on the emulator's launcher: two taps
+  within Android's double-tap timeout and slop move home on, one tap or two
+  far apart don't, and with the switch off nothing happens. A third tap
+  starts a new pair, so a triple-tap is one Next.
+- With a generating album, a double-tap draws a new design.
 
 ### Colours from a photo, and harmonies
 

@@ -182,6 +182,11 @@ fun ScreenPage(
                         app.scope.launch { app.engine.still(screen) }
                     }
                 }
+                // Only a live wallpaper hears taps, so it waits for Crossfade, dimmed rather than hidden (plan 006).
+                // Home only: Android's lock screen passes no taps to its wallpaper (plan 014).
+                if (screen == Screen.HOME) {
+                    SwitchSetting(Icons.Next, "Double-tap for next", r.tapNext, enabled = live) { on -> edit { it.copy(tapNext = on) } }
+                }
             }
         }
     }

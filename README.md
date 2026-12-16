@@ -26,7 +26,9 @@ and the lock screen. _Badal_ (बदल) means "change".
   ([plan 013](docs/plans/013_full_screen.md)).
 - **Crossfade** on the home screen, the lock screen or both, if you like:
   Badal becomes that screen's live wallpaper and fades to each new picture
-  ([plan 004](docs/plans/004_crossfade.md)).
+  ([plan 004](docs/plans/004_crossfade.md)). With it on, a double-tap on
+  the home screen can bring the next picture
+  ([plan 014](docs/plans/014_fresh_designs.md)).
 - **Make your own abstract wallpapers**: plain colours, gradients and mesh
   gradients, with 84 patterns over them (dots in grids, rings, rays
   and spirals; stripes, waves, contours; tiles, star tiles, houndstooth,

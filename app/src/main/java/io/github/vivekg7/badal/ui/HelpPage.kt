@@ -87,6 +87,11 @@ private val help =
                     "becomes that screen's live wallpaper: in the preview that opens, tap Set wallpaper and choose the screen " +
                     "you turned it on for. Turn it off to go back to a still wallpaper. Some phones can't set a live " +
                     "wallpaper; there Crossfade isn't shown.",
+                "Double-tap for next" to
+                    "On the Home tab, with Crossfade on: double-tap an empty part of the home screen for the next picture. " +
+                    "It needs Crossfade because only a live wallpaper hears taps, so it is dimmed until Crossfade is on. " +
+                    "It is off at first: some launchers already use a double-tap, to lock the phone, and some don't pass " +
+                    "taps on at all. The lock screen doesn't pass them on, so it isn't offered there.",
                 "Crossfade is on, but Samsung's dark mode doesn't dim the wallpaper" to
                     "One UI dims only still wallpapers. Use Darken instead.",
             ),

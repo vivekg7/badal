@@ -11,7 +11,7 @@ Looks right on every screen
 • Fill the screen, or show the whole picture over a blurred copy.
 • Frame each picture for each screen: drag and pinch it into place, with a guide showing where the clock and the dock sit.
 • Darken, blur or grayscale, so the clock and icons stay readable. On the lock screen, shade only behind the clock.
-• Crossfade to each new picture on the home screen, the lock screen or both.
+• Crossfade to each new picture on the home screen, the lock screen or both. With Crossfade on, double-tap the home screen for the next picture.
 
 Make your own wallpapers
 • 392 abstract designs to start from: gradients, mesh gradients and 84 patterns, from dots, rings and waves to Islamic star tiles, houndstooth, circuits, op art, marble, space-filling curves, fractals and spirographs.

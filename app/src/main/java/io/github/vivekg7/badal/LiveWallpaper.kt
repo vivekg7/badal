@@ -6,11 +6,13 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.os.Bundle
 import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
 import android.util.Log
 import android.view.Choreographer
 import android.view.SurfaceHolder
+import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.hypot
 
 /**
  * The home or lock screen as a live wallpaper, for the one thing a still one
@@ -57,6 +60,11 @@ class LiveWallpaper : WallpaperService() {
         private var fadeFrom = 0L
         private var colors: WallpaperColors? = null
         private val frame = Choreographer.FrameCallback { draw() }
+
+        /** The last tap on empty space, for a double-tap: when and where. */
+        private var tapAt = 0L
+        private var tapX = 0
+        private var tapY = 0
 
         override fun onCreate(holder: SurfaceHolder) {
             super.onCreate(holder)
@@ -173,6 +181,44 @@ class LiveWallpaper : WallpaperService() {
         }
 
         override fun onComputeColors() = colors
+
+        /** The launcher passes on taps on empty space; only a live wallpaper hears them. */
+        override fun onCommand(
+            action: String?,
+            x: Int,
+            y: Int,
+            z: Int,
+            extras: Bundle?,
+            resultRequested: Boolean,
+        ): Bundle? {
+            if (action == WallpaperManager.COMMAND_TAP) tapped(x, y)
+            return super.onCommand(action, x, y, z, extras, resultRequested)
+        }
+
+        /**
+         * Two taps close together in time and place, as Android counts a
+         * double-tap, mean Next for this screen if the user turned it on (plan 014).
+         * A third tap starts afresh.
+         */
+        private fun tapped(
+            x: Int,
+            y: Int,
+        ) {
+            val now = SystemClock.uptimeMillis()
+            val near = hypot((x - tapX).toFloat(), (y - tapY).toFloat()) <= ViewConfiguration.get(this@LiveWallpaper).scaledDoubleTapSlop
+            val double = now - tapAt <= ViewConfiguration.getDoubleTapTimeout() && near
+            tapAt = if (double) 0 else now
+            tapX = x
+            tapY = y
+            val s = screen.value
+            if (double &&
+                app.store.state.value
+                    .rotation(s)
+                    .let { it.enabled && it.tapNext }
+            ) {
+                app.scope.launch { app.engine.next(listOf(s)) }
+            }
+        }
 
         override fun onDestroy() {
             scope.cancel()

@@ -146,6 +146,8 @@ data class Rotation(
     val gray: Int = 0,
     /** Pictures the user framed by hand for this screen, by id. */
     val frames: Map<Long, Frame> = emptyMap(),
+    /** With Crossfade, a double-tap on empty space on this screen means Next (plan 014); offered for home only, as the lock screen passes no taps. */
+    val tapNext: Boolean = false,
 ) {
     fun frame(id: Long) = frames[id] ?: Framing.of(fit)
 
