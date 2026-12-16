@@ -240,8 +240,19 @@ fun AlbumPicker(
                         items(albums, key = { it.id }) { a ->
                             ListItem(
                                 headlineContent = { Text(a.name) },
-                                supportingContent = { Text(plural(a.images.size, "picture")) },
-                                leadingContent = { Thumb(a.images.firstOrNull(), Modifier.size(48.dp).clip(MaterialTheme.shapes.small)) },
+                                supportingContent = { Text(if (a.maker != null) "Fresh designs" else plural(a.images.size, "picture")) },
+                                leadingContent = {
+                                    Thumb(
+                                        if (a.maker !=
+                                            null
+                                        ) {
+                                            a.images.lastOrNull()
+                                        } else {
+                                            a.images.firstOrNull()
+                                        },
+                                        Modifier.size(48.dp).clip(MaterialTheme.shapes.small),
+                                    )
+                                },
                                 trailingContent = {
                                     if (onPicture != null && a.images.isNotEmpty()) {
                                         IconButton({ inside = a }) { Icon(Icons.Image, "Choose one picture") }

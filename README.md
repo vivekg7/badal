@@ -37,6 +37,11 @@ and the lock screen. _Badal_ (बदल) means "change".
   ([plan 005](docs/plans/005_designs.md),
   [plan 012](docs/plans/012_curves_spirographs.md),
   [plan 014](docs/plans/014_fresh_designs.md)).
+- **Fresh designs**: an album that draws a new design at each change, of the
+  patterns and colours you choose; star the ones you like and their patterns
+  come up more often. Old unstarred designs are cleared, unless you turn that
+  off. **Not this one** takes the picture on screen out of its album
+  ([plan 014](docs/plans/014_fresh_designs.md)).
 - **Designs in their own tab**, a tap from anywhere; add any to an album, or
   **save it to your gallery**, as you can any picture
   ([plan 008](docs/plans/008_designs_tab_export.md)).

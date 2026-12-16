@@ -2,7 +2,8 @@
 
 Status: planned (2026-12-16). Built on the Android 17 emulator (2026-12-16):
 step 1, the nine patterns and fluted glass, from contact sheets; step 2,
-colours from a photo and harmonies.
+colours from a photo and harmonies; step 3, generating albums, Clear
+unstarred designs and Not this one.
 
 ## Problem
 
@@ -117,6 +118,30 @@ screen moves on at once.
 - **Generated designs:** the pattern's count in `Maker.nots` goes up.
 - **Undo:** a snackbar offers it for a few seconds. The file is deleted only
   when the snackbar goes.
+
+**As built (step 3):**
+
+- **Drawing comes before moving on.** `Plan.toDraw` says how many designs
+  each generating album needs for the screens about to change; the engine
+  draws them, then `Plan.advance` picks with `Plan.newest`, which skips the
+  other screen's picture, so two screens changing together each get their
+  own. Every path that changes a screen (screen-off, alarms, Next, the tile,
+  the widget, a time range or mode switching to the album) goes through it.
+  Order is ignored for a generating album.
+- **Nothing can be added to a generating album by hand**: no add buttons on
+  its page, and Add to album doesn't list it. So "never clear what the user
+  added" needs no record of who made each picture. Edit design on one of its
+  designs replaces it in place like any other; star it to keep it.
+- **`Plan.tidy` also keeps a screen's one picture** (`Rotation.picture`), and
+  the engine tidies after each change and when the setting is turned on
+  (`Engine.tidyNow`). It counts the newest ten in the album's order, which
+  for a generating album is the order they were drawn.
+- **Its page shows newest first**, and its tile in Albums and in the album
+  picker is its newest design, the one a screen shows.
+- **The snackbar lives in `App`**, not the UI: setting a wallpaper changes
+  the app's dynamic colours, which recreates the activity, and a snackbar
+  held by the old one never showed. It shows at once while the next picture
+  draws, for 8 seconds; the picture is removed only after it goes.
 
 ### Double-tap for next
 

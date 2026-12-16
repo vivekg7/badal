@@ -4,7 +4,7 @@ Your pictures, your way
 • An album for each screen, from your photos or a whole folder. A followed folder keeps the album up to date as you add photos.
 • Change on each lock, so every unlock shows a new picture, or every 15 minutes to a day.
 • Albums by time of day, such as dark pictures from 22:00 to 06:00, every day or only on the days you pick.
-• Shuffle with no repeats until every picture has shown, or play in order. Star favourites to see them twice as often. Previous and Next any time.
+• Shuffle with no repeats until every picture has shown, or play in order. Star favourites to see them twice as often. Previous and Next any time, and Not this one for a picture you're done with.
 • Just one picture, if you'd rather.
 
 Looks right on every screen
@@ -16,6 +16,7 @@ Looks right on every screen
 Make your own wallpapers
 • 392 abstract designs to start from: gradients, mesh gradients and 84 patterns, from dots, rings and waves to Islamic star tiles, houndstooth, circuits, op art, marble, space-filling curves, fractals and spirographs.
 • Change the colours, size and weight, take colours from a photo or in harmony, add grain or fluted glass, add them to an album, or save them to your gallery as PNG.
+• Fresh designs: an album that draws a new design at every change, from the patterns and colours you choose. Star the ones you like, and their patterns come up more often.
 
 Modes
 • Use other albums while Do Not Disturb, the dark theme or charging is on.

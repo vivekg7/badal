@@ -54,4 +54,28 @@ class PresetsTest {
     fun theSameSeedMakesTheSameSurprise() {
         assertEquals(Presets.random(42), Presets.random(42))
     }
+
+    @Test
+    fun freshKeepsToItsPatternsAndColours() {
+        val maker = Maker(setOf(Motif.DOTS, Motif.STRIPES), listOf(0xFF102030.toInt()), listOf(0xFFF0E0D0.toInt()))
+        for (seed in 1..100) {
+            val d = Presets.fresh(maker, seed)
+            assertTrue(d.motif in maker.motifs)
+            assertEquals(maker.colors, d.colors)
+            assertEquals(maker.inks, d.inks)
+        }
+        assertEquals(Presets.fresh(maker, 7), Presets.fresh(maker, 7))
+        // Any pattern, in any palette.
+        assertTrue((1..300).map { Presets.fresh(Maker(), it).motif }.toSet().size > 60)
+    }
+
+    @Test
+    fun freshLeansToStarredPatternsAndAwayFromRejectedOnes() {
+        val maker = Maker(setOf(Motif.DOTS, Motif.STRIPES), nots = mapOf(Motif.STRIPES to 3))
+        // Weights 3 to 1/4: dots about 92% of the time.
+        val dots = (1..1000).count { Presets.fresh(maker, it, stars = mapOf(Motif.DOTS to 2)).motif == Motif.DOTS }
+        assertTrue("$dots", dots in 880..960)
+        val even = (1..1000).count { Presets.fresh(maker.copy(nots = emptyMap()), it).motif == Motif.DOTS }
+        assertTrue("$even", even in 440..560)
+    }
 }

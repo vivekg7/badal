@@ -22,13 +22,47 @@ class Library(
     /** Pictures copied so far and the total, while adding. */
     val adding: StateFlow<Pair<Int, Int>?> = progress
 
-    suspend fun create(name: String): Long {
+    /** A new album; with [maker], one that draws its own pictures (plan 014). */
+    suspend fun create(
+        name: String,
+        maker: Maker? = null,
+    ): Long {
         var id = 0L
         store.update {
             id = it.nextId
-            it.copy(albums = it.albums + Album(id, name), nextId = id + 1)
+            it.copy(albums = it.albums + Album(id, name, maker = maker), nextId = id + 1)
         }
         return id
+    }
+
+    /** Changes what a generating album draws from now on; its pictures stay. */
+    suspend fun remake(
+        albumId: Long,
+        change: (Maker) -> Maker,
+    ) {
+        store.update { st -> st.copy(albums = st.albums.map { if (it.id == albumId && it.maker != null) it.copy(maker = change(it.maker)) else it }) }
+    }
+
+    /**
+     * Not this one (plan 014): takes picture [id] out of the album for good. A
+     * followed folder's picture stays known (Album.docs), so it doesn't come
+     * back; a generated design counts against its pattern.
+     */
+    suspend fun reject(
+        albumId: Long,
+        id: Long,
+    ) {
+        val motif = withContext(Dispatchers.IO) { images.design(id)?.motif }
+        store.update { st ->
+            st.copy(
+                albums =
+                    st.albums.map { a ->
+                        val m = a.maker
+                        if (a.id == albumId && m != null && motif != null) a.copy(maker = m.copy(nots = m.nots + (motif to (m.nots[motif] ?: 0) + 1))) else a
+                    },
+            )
+        }
+        remove(albumId, setOf(id))
     }
 
     suspend fun rename(

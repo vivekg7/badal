@@ -2,6 +2,7 @@ package io.github.vivekg7.badal
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.material3.SnackbarHostState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -11,6 +12,12 @@ import java.io.File
 class App : Application() {
     /** For work that must outlive the screen that started it, such as setting a wallpaper. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * The app's one snackbar. Here, not in the UI, so a message outlives the
+     * activity: setting a wallpaper changes the app's colours, which recreates it.
+     */
+    val snacks = SnackbarHostState()
     lateinit var store: Store
     lateinit var images: Images
     lateinit var engine: Engine

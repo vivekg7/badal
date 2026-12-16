@@ -95,6 +95,12 @@ fun SettingsPage(
                 app.engine.settle()
             }
         }
+        SwitchSetting(Icons.Delete, "Clear unstarred designs", state.tidy) { on ->
+            app.scope.launch {
+                app.store.update { it.copy(tidy = on) }
+                if (on) app.engine.tidyNow()
+            }
+        }
 
         // Other albums while something holds (plan 009): by hand, or on a cue Badal can see.
         Section("Modes") {

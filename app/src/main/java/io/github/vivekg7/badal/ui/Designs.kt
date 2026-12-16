@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import io.github.vivekg7.badal.Design
 import io.github.vivekg7.badal.Fill
 import io.github.vivekg7.badal.Harmony
+import io.github.vivekg7.badal.Maker
 import io.github.vivekg7.badal.Motif
 import io.github.vivekg7.badal.Painter
 import io.github.vivekg7.badal.Palette
@@ -310,7 +311,9 @@ fun AddToAlbum(
 ) {
     val context = LocalContext.current
     val app = context.app
-    var naming by remember { mutableStateOf(state.albums.isEmpty()) }
+    // Not into a generating album: it shows only its newest, so these would never show.
+    val albums = state.albums.filter { it.maker == null }
+    var naming by remember { mutableStateOf(albums.isEmpty()) }
 
     fun into(
         name: String,
@@ -327,7 +330,7 @@ fun AddToAlbum(
     if (naming) {
         NameDialog("New album", "", onDone = { name -> into(name) { app.library.create(name) } }, onDismiss = { onDone(false) })
     } else {
-        AlbumPicker(state.albums, onPick = { a -> into(a.name) { a.id } }, onDismiss = { onDone(false) }, onNew = { naming = true })
+        AlbumPicker(albums, onPick = { a -> into(a.name) { a.id } }, onDismiss = { onDone(false) }, onNew = { naming = true })
     }
 }
 
@@ -345,30 +348,9 @@ fun DesignPage(
     val ratio = screenRatio()
     val movable = d.motif.centred || d.fill == Fill.RADIAL || d.fill == Fill.SWEEP
     var viewing by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    // Colours from a photo (plan 014): the darkest fill the background, the rest become the inks.
     val photo =
-        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-            if (uri == null) return@rememberLauncherForActivityResult
-            scope.launch {
-                val p =
-                    withContext(Dispatchers.IO) {
-                        runCatching {
-                            val small =
-                                ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { dec, _, _ ->
-                                    dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                                    dec.setTargetSize(64, 64)
-                                }
-                            Palette.of(IntArray(small.width * small.height).also { small.getPixels(it, 0, small.width, 0, 0, small.width, small.height) })
-                        }.getOrDefault(emptyList())
-                    }
-                if (p.isEmpty()) {
-                    Toast.makeText(context, "Couldn't read that photo", Toast.LENGTH_SHORT).show()
-                } else {
-                    val back = p.take(if (p.size >= 4) 2 else 1)
-                    d = d.copy(colors = back, inks = p.drop(back.size).ifEmpty { Palette.harmony(Harmony.SHADES, p[0], p[0]) })
-                }
-            }
+        rememberPhotoColours { back, inks ->
+            d = d.copy(colors = back, inks = inks)
         }
     Scaffold(
         topBar = {
@@ -452,7 +434,7 @@ fun DesignPage(
                     }
                     ColorRow(d.colors, if (d.fill == Fill.SOLID) 1 else 5, { d = d.copy(colors = it) }) {
                         AssistChip(
-                            { photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            photo,
                             { Text("From a photo") },
                             leadingIcon = { Icon(Icons.Image, null, Modifier.size(18.dp)) },
                         )
@@ -478,20 +460,7 @@ fun DesignPage(
                             style = MaterialTheme.typography.labelLarge,
                         )
                         ColorRow(d.inks, if (d.motif.samples) 1 else 5, { d = d.copy(inks = it) }) {
-                            var open by remember { mutableStateOf(false) }
-                            Box {
-                                AssistChip({ open = true }, { Text("Harmony") }, leadingIcon = { Icon(Icons.Palette, null, Modifier.size(18.dp)) })
-                                DropdownMenu(open, { open = false }) {
-                                    // From the first background colour with a hue, as a grey has none to turn.
-                                    val base = (d.colors + d.inks).firstOrNull { c -> Palette.lab(c).let { hypot(it[1], it[2]) > 0.03 } } ?: d.colors.first()
-                                    Harmony.entries.forEach { h ->
-                                        DropdownMenuItem({ Text(h.label) }, {
-                                            d = d.copy(inks = Palette.harmony(h, base, d.colors.first()))
-                                            open = false
-                                        })
-                                    }
-                                }
-                            }
+                            HarmonyChip(d.colors, d.inks) { d = d.copy(inks = it) }
                         }
                         Setting(if (d.motif.samples) "Shading" else "Opacity", d.opacity, 0..100, "%") { d = d.copy(opacity = it) }
                         Setting("Size", d.scale, 0..100) { d = d.copy(scale = it) }
@@ -571,6 +540,158 @@ private fun Setting(
 }
 
 /**
+ * Opens the Photo Picker, which needs no permission, and gives the photo's
+ * colours (plan 014): the darkest for the background, the rest for the
+ * pattern. Only a 64×64 copy is read, and nothing of it is kept.
+ */
+@Composable
+private fun rememberPhotoColours(onColours: (back: List<Int>, inks: List<Int>) -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val launcher =
+        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val p =
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            val small =
+                                ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { dec, _, _ ->
+                                    dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                                    dec.setTargetSize(64, 64)
+                                }
+                            Palette.of(IntArray(small.width * small.height).also { small.getPixels(it, 0, small.width, 0, 0, small.width, small.height) })
+                        }.getOrDefault(emptyList())
+                    }
+                if (p.isEmpty()) {
+                    Toast.makeText(context, "Couldn't read that photo", Toast.LENGTH_SHORT).show()
+                } else {
+                    // One colour alone gets its own shades for the pattern, so the pattern shows.
+                    val back = p.take(if (p.size >= 4) 2 else 1)
+                    onColours(back, p.drop(back.size).ifEmpty { Palette.harmony(Harmony.SHADES, p[0], p[0]) })
+                }
+            }
+        }
+    return { launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+}
+
+/** Pattern colours in a harmony with the background's (plan 014). */
+@Composable
+private fun HarmonyChip(
+    colors: List<Int>,
+    inks: List<Int>,
+    onInks: (List<Int>) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        AssistChip({ open = true }, { Text("Harmony") }, leadingIcon = { Icon(Icons.Palette, null, Modifier.size(18.dp)) })
+        DropdownMenu(open, { open = false }) {
+            // From the first colour with a hue, background first: a grey has none to turn.
+            val base = (colors + inks).firstOrNull { c -> Palette.lab(c).let { hypot(it[1], it[2]) > 0.03 } } ?: colors.first()
+            Harmony.entries.forEach { h ->
+                DropdownMenuItem({ Text(h.label) }, {
+                    onInks(Palette.harmony(h, base, colors.first()))
+                    open = false
+                })
+            }
+        }
+    }
+}
+
+/**
+ * The patterns a generating album may draw (plan 014), many at once, each
+ * drawn small. None chosen means all of them.
+ */
+@Composable
+fun MotifChooser(
+    chosen: Set<Motif>,
+    onDone: (Set<Motif>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var picked by remember { mutableStateOf(chosen) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (picked.isEmpty()) "All patterns" else plural(picked.size, "pattern")) },
+        text = {
+            LazyVerticalGrid(GridCells.Adaptive(76.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(Motif.grouped.filter { it != Motif.NONE }) { m ->
+                    val on = m in picked
+                    Column(Modifier.clickable { picked = if (on) picked - m else picked + m }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        DesignTile(
+                            Presets.styled(m, Presets.palettes[m.ordinal % Presets.palettes.size]),
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.small)
+                                .then(if (on) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small) else Modifier),
+                            width = 120,
+                            square = true,
+                        )
+                        Text(
+                            m.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton({ onDone(picked) }) { Text("Done") } },
+        dismissButton = {
+            Row {
+                if (picked.isNotEmpty()) TextButton({ picked = emptySet() }) { Text("All") }
+                TextButton(onDismiss) { Text("Cancel") }
+            }
+        },
+    )
+}
+
+/**
+ * A generating album's colours (plan 014): any of the premade palettes, or its
+ * own, set with the designer's colour rows.
+ */
+@Composable
+fun MakerColours(
+    maker: Maker,
+    onDone: (Maker) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var own by remember { mutableStateOf(maker.colors.isNotEmpty()) }
+    var colors by remember { mutableStateOf(maker.colors.ifEmpty { Presets.palettes[0].bg }) }
+    var inks by remember { mutableStateOf(maker.inks.ifEmpty { Presets.palettes[0].inks }) }
+    val photo =
+        rememberPhotoColours { back, i ->
+            colors = back
+            inks = i
+        }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Colours") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(!own, { own = false }, { Text("Any") })
+                    FilterChip(own, { own = true }, { Text("Your own") })
+                }
+                if (own) {
+                    Text("Background", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge)
+                    ColorRow(colors, 5, { colors = it }, padding = PaddingValues(vertical = 8.dp)) {
+                        AssistChip(photo, { Text("From a photo") }, leadingIcon = { Icon(Icons.Image, null, Modifier.size(18.dp)) })
+                    }
+                    Text("Pattern", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelLarge)
+                    ColorRow(inks, 5, { inks = it }, padding = PaddingValues(vertical = 8.dp)) { HarmonyChip(colors, inks) { inks = it } }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton({ onDone(if (own) maker.copy(colors = colors, inks = inks) else maker.copy(colors = emptyList(), inks = emptyList())) }) { Text("Done") }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
+}
+
+/**
  * A row of colour swatches: tap one to change or remove it, + to add one, up
  * to [max]. Only the first [max] show. [more] follows them: ways to fill the row.
  */
@@ -579,11 +700,12 @@ private fun ColorRow(
     colors: List<Int>,
     max: Int,
     onChange: (List<Int>) -> Unit,
+    padding: PaddingValues = PaddingValues(16.dp, 8.dp),
     more: @Composable RowScope.() -> Unit,
 ) {
     var editing by remember { mutableStateOf<Int?>(null) }
     Row(
-        Modifier.horizontalScroll(rememberScrollState()).padding(16.dp, 8.dp),
+        Modifier.horizontalScroll(rememberScrollState()).padding(padding),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

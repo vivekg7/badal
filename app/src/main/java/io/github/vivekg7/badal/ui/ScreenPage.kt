@@ -43,6 +43,8 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,8 +81,11 @@ import io.github.vivekg7.badal.Screen
 import io.github.vivekg7.badal.State
 import io.github.vivekg7.badal.TimeRange
 import io.github.vivekg7.badal.app
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
@@ -216,7 +221,7 @@ private fun liveChooser(context: Context): Intent? =
         Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER),
     ).firstOrNull { context.packageManager.resolveActivity(it, 0) != null }
 
-/** The current picture as the screen shows it (tap to see it full screen), when it changes next, and Previous / Next. */
+/** The current picture as the screen shows it (tap to see it full screen), when it changes next, and Previous / Next / Not this one. */
 @Composable
 private fun Preview(
     screen: Screen,
@@ -232,7 +237,37 @@ private fun Preview(
     val busy by app.engine.busy.collectAsState()
     val (sw, sh) = remember { app.images.screen() }
     var viewing by remember { mutableStateOf(false) }
-    if (viewing && id != null) WallpaperViewer(id, r.frame(id), r.finish, onClose = { viewing = false })
+    // Not this one (plan 014): only for a picture of the album the screen takes its pictures from.
+    val owner = state.album(p.album)?.takeIf { id != null && id in it.images && !follows }
+
+    /**
+     * Moves the screen on at once; the picture leaves its album only when the
+     * snackbar goes without Undo, so Undo just shows it again.
+     */
+    fun notThis() {
+        val shown = id ?: return
+        val a = owner ?: return
+        val screens = listOf(screen)
+        app.scope.launch {
+            val moving = launch { app.engine.next(screens) }
+            val undo =
+                withContext(Dispatchers.Main) {
+                    withTimeoutOrNull(8_000) { app.snacks.showSnackbar("Removed from ${a.name}", "Undo", duration = SnackbarDuration.Indefinite) }
+                }
+            moving.join()
+            if (undo == SnackbarResult.ActionPerformed) app.engine.show(shown, screens) else app.library.reject(a.id, shown)
+        }
+    }
+    if (viewing && id != null) {
+        WallpaperViewer(id, r.frame(id), r.finish, onClose = { viewing = false }) {
+            if (owner != null && r.enabled) {
+                IconButton({
+                    viewing = false
+                    notThis()
+                }) { Icon(Icons.NotThis, "Not this one", tint = Color.White) }
+            }
+        }
+    }
     // "5 minutes ago" goes stale while the page stays open; re-read the clock now and then.
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -275,6 +310,7 @@ private fun Preview(
                         FilledIconButton({ app.scope.launch { app.engine.next(listOf(screen)) } }, enabled = !busy) {
                             Icon(Icons.Next, "Next")
                         }
+                        if (owner != null) FilledTonalIconButton(::notThis, enabled = !busy) { Icon(Icons.NotThis, "Not this one") }
                     }
                     if (id != null) FilledTonalIconButton({ onFrame(id) }) { Icon(Icons.Crop, "Frame this picture") }
                 }

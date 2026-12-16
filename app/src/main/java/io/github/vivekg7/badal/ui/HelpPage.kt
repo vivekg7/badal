@@ -39,6 +39,11 @@ private val help =
                 "What are Previous and Next?" to
                     "Next puts the next picture up now. Previous goes back one, and Next then returns to where you were. " +
                     "Tap the picture to see it full screen, as the wallpaper shows it, or the crop button to frame it.",
+                "What does Not this one do?" to
+                    "The thumbs-down beside Next, or in the full-screen view, moves the screen on and takes the picture out of " +
+                    "its album: Badal's copy is deleted, while the original stays in your gallery, and a followed folder " +
+                    "doesn't bring it back. Undo, for a few seconds after, puts it back. In Fresh designs, its pattern then " +
+                    "comes up less often.",
                 "What does Same as home do?" to
                     "The lock screen shows the home screen's picture and changes with it. Its own Darken and Shade still apply.",
                 "Shuffle or In order?" to
@@ -92,6 +97,16 @@ private val help =
                     "There, Edit changes its colours, pattern and finish, and Add to album adds it as it is. Long-press " +
                     "several to add them as they are. In the designer, drag on the preview to move a pattern that grows " +
                     "from a point, or a radial or sweep fill. Edit design, in a picture's menu, changes it later.",
+                "Fresh designs" to
+                    "An album that draws its own pictures: Albums, +, Fresh designs. Choose it for a screen, and each change " +
+                    "draws a new design into it and shows that one, whatever the Order. With Different on each screen on, " +
+                    "home and lock each get their own. On its page, Patterns limits which it draws and Colours gives it " +
+                    "your own. Star the designs you like: their patterns come up more often. Previous goes back through " +
+                    "earlier ones.",
+                "Clear unstarred designs" to
+                    "On, a Fresh designs album keeps its newest ten designs, the starred ones and those on screen, and " +
+                    "clears the rest after each change, so it doesn't fill the phone. Star a design to keep it. Designs you " +
+                    "add to other albums yourself are never cleared. Off, it keeps every design until you remove them.",
                 "Colours from a photo, or in harmony" to
                     "In the designer, From a photo takes the main colours of a photo you pick: the darkest fill the " +
                     "background, the rest the pattern. Badal sees only that photo, and keeps nothing of it. Harmony gives " +

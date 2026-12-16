@@ -41,6 +41,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
@@ -78,6 +79,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import io.github.vivekg7.badal.Album
 import io.github.vivekg7.badal.Design
+import io.github.vivekg7.badal.Maker
 import io.github.vivekg7.badal.Screen
 import io.github.vivekg7.badal.State
 import io.github.vivekg7.badal.app
@@ -92,6 +94,7 @@ fun AlbumsPage(
     onOpen: (Long) -> Unit,
 ) {
     val app = LocalContext.current.app
+    var choosing by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         if (state.albums.isEmpty()) {
@@ -105,17 +108,59 @@ fun AlbumsPage(
         ) {
             items(state.albums, key = { it.id }) { a ->
                 Column(Modifier.clip(MaterialTheme.shapes.medium).clickable { onOpen(a.id) }) {
-                    Thumb(a.images.firstOrNull(), Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.medium))
+                    // A generating album by its newest design, the one it shows.
+                    Thumb(
+                        if (a.maker !=
+                            null
+                        ) {
+                            a.images.lastOrNull()
+                        } else {
+                            a.images.firstOrNull()
+                        },
+                        Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.medium),
+                    )
                     Text(a.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
                     Text(
-                        listOfNotNull(a.images.size.toString(), usedBy(state, a)).joinToString(" · "),
+                        listOfNotNull(if (a.maker != null) "Fresh designs" else a.images.size.toString(), usedBy(state, a)).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
         }
-        FloatingActionButton({ naming = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Icon(Icons.Add, "New album") }
+        FloatingActionButton({ choosing = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Icon(Icons.Add, "New album") }
+    }
+    if (choosing) {
+        AlertDialog(
+            onDismissRequest = { choosing = false },
+            title = { Text("New album") },
+            text = {
+                Column {
+                    ListItem(
+                        headlineContent = { Text("Pictures") },
+                        supportingContent = { Text("Your photos, folders and designs") },
+                        leadingContent = { Icon(Icons.Image, null) },
+                        modifier =
+                            Modifier.clickable {
+                                choosing = false
+                                naming = true
+                            },
+                    )
+                    ListItem(
+                        headlineContent = { Text("Fresh designs") },
+                        supportingContent = { Text("Draws a new design at each change") },
+                        leadingContent = { Icon(Icons.Palette, null) },
+                        modifier =
+                            Modifier.clickable {
+                                choosing = false
+                                app.scope.launch { onOpen(app.library.create("Fresh designs", Maker())) }
+                            },
+                    )
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton({ choosing = false }) { Text("Cancel") } },
+        )
     }
     if (naming) {
         NameDialog("New album", "", onDone = { name ->
@@ -160,6 +205,9 @@ fun AlbumPage(
     var reordering by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<Uri?>(null) } // a folder, waiting for "follow it?"
     var following by remember { mutableStateOf(false) }
+    var choosingMotifs by remember { mutableStateOf(false) }
+    var colouring by remember { mutableStateOf(false) }
+    val maker = album.maker
     val grid = rememberLazyGridState()
     val drag = remember(album.id) { Drag(grid).apply { order = album.images } }
     // Pictures added or removed; never mid-drag, nor in the moment between a drop and its save.
@@ -236,7 +284,8 @@ fun AlbumPage(
                     if (reordering) return@TopAppBar
                     if (selected.isEmpty()) {
                         if (album.folder != null) IconButton({ following = true }) { Icon(Icons.Sync, "Follows a folder") }
-                        if (album.images.size > 1) IconButton({ reordering = true }) { Icon(Icons.Reorder, "Reorder") }
+                        // A generating album always shows its newest, so its order means nothing.
+                        if (album.images.size > 1 && maker == null) IconButton({ reordering = true }) { Icon(Icons.Reorder, "Reorder") }
                         IconButton({ renaming = true }) { Icon(Icons.Edit, "Rename") }
                     } else {
                         // Star them all, unless they all are already: then unstar.
@@ -257,7 +306,8 @@ fun AlbumPage(
             )
         },
         floatingActionButton = {
-            if (reordering) return@Scaffold
+            // A generating album fills itself: pictures added by hand would never show.
+            if (reordering || maker != null) return@Scaffold
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SmallFloatingActionButton({ gallery = true }) { Icon(Icons.Palette, "Make a wallpaper") }
                 SmallFloatingActionButton({ folder.launch(null) }) { Icon(Icons.Folder, "Add a folder") }
@@ -272,8 +322,18 @@ fun AlbumPage(
                 LinearProgressIndicator({ done / total.toFloat() }, Modifier.fillMaxWidth())
                 Text("Adding $done of $total", Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodySmall)
             }
+            if (maker != null) {
+                Setting(Icons.Palette, "Patterns", onClick = { choosingMotifs = true }) {
+                    Value(if (maker.motifs.isEmpty()) "All" else plural(maker.motifs.size, "pattern"))
+                }
+                Setting(Icons.Image, "Colours", onClick = { colouring = true }) { Value(if (maker.colors.isEmpty()) "Any" else "Your own") }
+            }
             if (album.images.isEmpty() && adding == null) {
-                Text("No pictures yet", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (maker != null) "Choose this album for a screen, and each change draws a new design into it." else "No pictures yet",
+                    Modifier.padding(24.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             LazyVerticalGrid(
                 GridCells.Fixed(3),
@@ -294,7 +354,8 @@ fun AlbumPage(
                             },
                         ),
             ) {
-                items(drag.order, key = { it }) { id ->
+                // A generating album newest first, as each change adds one.
+                items(if (maker != null) drag.order.asReversed() else drag.order, key = { it }) { id ->
                     val isSelected = id in selected
                     val held = id == drag.held
                     val onScreen = id == state.homeNow.current || id == state.lockNow.current
@@ -431,7 +492,19 @@ fun AlbumPage(
             }
         }
     }
-    viewing?.let { PictureViewer(drag.order, it, onClose = { viewing = null }) }
+    viewing?.let { PictureViewer(if (maker != null) drag.order.asReversed() else drag.order, it, onClose = { viewing = null }) }
+    if (choosingMotifs && maker != null) {
+        MotifChooser(maker.motifs, onDone = { m ->
+            choosingMotifs = false
+            app.scope.launch { app.library.remake(album.id) { it.copy(motifs = m) } }
+        }, onDismiss = { choosingMotifs = false })
+    }
+    if (colouring && maker != null) {
+        MakerColours(maker, onDone = { m ->
+            colouring = false
+            app.scope.launch { app.library.remake(album.id) { it.copy(colors = m.colors, inks = m.inks) } }
+        }, onDismiss = { colouring = false })
+    }
     picked?.let { tree ->
         AlertDialog(
             onDismissRequest = { picked = null },

@@ -33,6 +33,23 @@ data class Album(
     val folder: String? = null,
     /** For [folder]: each of its documents already seen, and the picture it became. */
     val docs: Map<String, Long> = emptyMap(),
+    /** Set for an album that draws its own pictures (plan 014). */
+    val maker: Maker? = null,
+)
+
+/**
+ * What a generating album draws (plan 014): at each change, one new design of
+ * these patterns in these colours, which goes last and is shown.
+ */
+@Serializable
+data class Maker(
+    /** The patterns it may draw; empty is all of them. */
+    val motifs: Set<Motif> = emptySet(),
+    /** Its own background and pattern colours; empty [colors] is any of the premade palettes. */
+    val colors: List<Int> = emptyList(),
+    val inks: List<Int> = emptyList(),
+    /** How many of each pattern's designs were turned away with Not this one; each makes it rarer. */
+    val nots: Map<Motif, Int> = emptyMap(),
 )
 
 /** What switches a [Mode] on by itself. HAND waits for the user: in the app, a shortcut or a Samsung routine (plan 009). */
@@ -170,6 +187,8 @@ data class State(
     val handMode: Long? = null,
     /** When the followed folders were last looked through. */
     val scannedAt: Long = 0,
+    /** Clear generating albums' old designs that aren't starred (plan 014, [Plan.tidy]). */
+    val tidy: Boolean = true,
     val nextId: Long = 1,
 ) {
     fun rotation(s: Screen) = if (s == Screen.HOME) home else lock
@@ -220,6 +239,9 @@ data class Alarm(
 object Plan {
     const val MINUTE = 60_000L
     private const val HISTORY = 30
+
+    /** The designs a generating album keeps besides starred ones, newest first, so Previous and a late star still find them. */
+    const val KEEP = 10
 
     // An alarm may be delivered a little late but never early; this keeps a
     // tick that lands seconds before the mark from waiting a whole interval.
@@ -315,8 +337,8 @@ object Plan {
             st.driven.flatMap { s ->
                 val r = st.rotation(s)
                 val p = st.progress(s)
-                // One picture never changes, so an interval has nothing to do.
-                val hasImages = (st.pool(sourceAt(st, s, t, zone, sense))?.images?.size ?: 0) > 1
+                // One picture never changes, so an interval has nothing to do; a generating album always has another.
+                val hasImages = st.pool(sourceAt(st, s, t, zone, sense)).let { it != null && (it.maker != null || it.images.size > 1) }
                 val every = r.everyMinutes * MINUTE
                 listOfNotNull(
                     if (r.everyMinutes > 0 && hasImages) Alarm(maxOf(p.changedAt + every, t + if (paused) every else MINUTE), false) else null,
@@ -345,10 +367,61 @@ object Plan {
             val album = sourceAt(out, s, t, zone, sense)
             val a = out.pool(album)
             val avoid = if (out.distinct && out.rotation(s.other()).enabled) out.progress(s.other()).current else null
-            val p = pick(a?.images.orEmpty(), r.order, out.progress(s), album, avoid, random, a?.starred.orEmpty()) ?: continue
+            val p =
+                if (a?.maker != null) {
+                    newest(a.images, out.progress(s), album, avoid)
+                } else {
+                    pick(a?.images.orEmpty(), r.order, out.progress(s), album, avoid, random, a?.starred.orEmpty())
+                } ?: continue
             out = out.with(s, p.copy(changedAt = t))
         }
         return synced(out)
+    }
+
+    /**
+     * How many new designs each generating album needs before [screens] move on:
+     * one for each screen that will take its picture from it (plan 014).
+     */
+    fun toDraw(
+        st: State,
+        screens: Collection<Screen>,
+        t: Long,
+        zone: ZoneId,
+        sense: Sense = Sense(),
+    ): Map<Long, Int> =
+        st.driven
+            .filter { it in screens }
+            .mapNotNull { s -> st.album(sourceAt(st, s, t, zone, sense))?.takeIf { it.maker != null }?.id }
+            .groupingBy { it }
+            .eachCount()
+
+    /**
+     * A generating album shows its newest design, which [toDraw] has just added;
+     * with [avoid] on the other screen, the newest but that one, so two screens
+     * changing together each get their own.
+     */
+    fun newest(
+        images: List<Long>,
+        p: Progress,
+        album: Long?,
+        avoid: Long?,
+    ): Progress? {
+        val next = images.lastOrNull { it != avoid } ?: images.lastOrNull() ?: return null
+        return Progress(next, album, p.changedAt, emptyList(), pushed(p))
+    }
+
+    /**
+     * The designs to clear from generating albums when [State.tidy] is on: all
+     * but the newest [KEEP], unless starred, on a screen now, or a screen's one
+     * picture. Ordinary albums are never touched.
+     */
+    fun tidy(st: State): Set<Long> {
+        if (!st.tidy) return emptySet()
+        val kept = setOfNotNull(st.homeNow.current, st.lockNow.current, st.home.picture, st.lock.picture)
+        return st.albums
+            .filter { it.maker != null }
+            .flatMap { a -> a.images.dropLast(KEEP).filter { it !in a.starred && it !in kept } }
+            .toSet()
     }
 
     /** [starred] pictures come up twice in each Shuffle round; In order plays the album as it is. */

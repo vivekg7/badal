@@ -309,7 +309,35 @@ object Presets {
         val r = Random(seed)
         val motifs = Motif.entries.filter { it != Motif.NONE }
         val m = if (r.nextInt(8) == 0) Motif.NONE else motifs[r.nextInt(motifs.size)]
-        val p = palettes[r.nextInt(palettes.size)]
+        return dressed(m, palettes[r.nextInt(palettes.size)], r)
+    }
+
+    /**
+     * A new design for a generating album (plan 014): like [random], but only of
+     * [maker]'s patterns, in its colours if it has its own. Each pattern is
+     * weighted (1 + its starred designs, from [stars]) / (1 + times turned
+     * away): liked twice, it comes up three times as often.
+     */
+    fun fresh(
+        maker: Maker,
+        seed: Int,
+        stars: Map<Motif, Int> = emptyMap(),
+    ): Design {
+        val r = Random(seed)
+        val motifs = maker.motifs.ifEmpty { Motif.entries.toSet() }.sortedBy { it.ordinal }
+        val weights = motifs.map { (1.0 + (stars[it] ?: 0)) / (1.0 + (maker.nots[it] ?: 0)) }
+        val roll = r.nextDouble() * weights.sum()
+        val m = motifs[weights.runningReduce(Double::plus).indexOfFirst { roll < it }.takeIf { it >= 0 } ?: motifs.lastIndex]
+        val p = if (maker.colors.isEmpty()) palettes[r.nextInt(palettes.size)] else Palette(maker.colors, maker.inks.ifEmpty { listOf(INK_WHITE) })
+        return dressed(m, p, r)
+    }
+
+    /** [m] in [p], with its sizes nudged and the finishes drawn from [r]. */
+    private fun dressed(
+        m: Motif,
+        p: Palette,
+        r: Random,
+    ): Design {
         var d = styled(m, p, seed = r.nextInt(1, 10_000))
         if (m == Motif.NONE) d = d.copy(fill = Fill.MESH, colors = (p.bg + p.inks).distinct().take(4))
 

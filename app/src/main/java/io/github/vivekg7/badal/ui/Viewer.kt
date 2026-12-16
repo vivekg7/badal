@@ -179,10 +179,11 @@ fun WallpaperViewer(
     frame: Frame,
     finish: Finish,
     onClose: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
 ) {
     val app = LocalContext.current.app
     val (sw, sh) = remember { app.images.screen() }
-    Viewer(1, 0, onClose, key = { id }, load = { gpu(app.images.render(id, sw, sh, frame, finish)) })
+    Viewer(1, 0, onClose, key = { id }, load = { gpu(app.images.render(id, sw, sh, frame, finish)) }, actions = { actions() })
 }
 
 /** How big [b] shows, fitted whole into [box], before any zoom. */

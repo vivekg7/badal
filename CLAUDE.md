@@ -19,7 +19,8 @@ Read the plans before proposing a change; rejected ideas are listed there.
 - **An id always names the same pixels.** A design (plan 005) is drawn once
   into `img/<id>`; editing it adds a new picture in its place
   (`Library.redesign`), never redraws the old id.
-- **The engine writes only `homeNow` / `lockNow`**; settings and albums are
+- **The engine writes only `homeNow` / `lockNow` and a generating album's own
+  pictures** (plan 014), each through `Store.update`; settings and albums are
   changed through `Engine.edit` and `Library`, each of which ends in
   `Engine.settle()` so the wallpapers, the alarm and the lock watcher follow.
 - **`State` is saved as JSON**: a new field needs a default, so old files

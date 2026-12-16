@@ -19,12 +19,15 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
+import kotlin.random.Random
 
 /**
  * Turns [Plan]'s decisions into wallpapers. Every change goes through one
  * mutex, so a screen-off, an alarm and a tap can't interleave. The engine
- * only ever writes the two Progress values back; the user's settings and
- * albums are the UI's to change.
+ * writes back only the two Progress values and a generating album's own
+ * pictures (plan 014); the user's settings and albums are the UI's to change.
+ * Each write goes through [Store.update], which applies it to the state as it
+ * is then, so a settings change made while a picture draws is never lost.
  */
 class Engine(
     private val context: Context,
@@ -134,15 +137,93 @@ class Engine(
                     st.progress(it).current == null ||
                         Plan.sourceAt(st, it, now(), zone, sense) != st.progress(it).album
                 }
-            commit(st, Plan.advance(st, stale, now(), zone, sense = sense), force = redraw)
+            val drawn = draw(st, stale, sense)
+            commit(drawn, Plan.advance(drawn, stale, now(), zone, sense = sense), force = redraw)
+            tidy()
             LockWatcher.sync(context, store.state.value)
         }
 
+    /** Clear the generating albums' old designs now, as when Clear unstarred designs is turned on. */
+    suspend fun tidyNow() = mutex.withLock { tidy() }
+
     private suspend fun change(which: (State) -> Collection<Screen>) =
         mutex.withLock {
-            val st = store.state.value
-            commit(st, Plan.advance(st, which(st), now(), zone, sense = sense()))
+            val before = store.state.value
+            val screens = which(before)
+            val sense = sense()
+            val st = draw(before, screens, sense)
+            commit(st, Plan.advance(st, screens, now(), zone, sense = sense))
+            tidy()
         }
+
+    /**
+     * Draws a new design into each generating album that [screens] are about to
+     * take a picture from, one per screen ([Plan.toDraw]), so [Plan.advance]
+     * shows it. Returns the state with them added.
+     */
+    private suspend fun draw(
+        st: State,
+        screens: Collection<Screen>,
+        sense: Sense,
+    ): State {
+        val wanted = Plan.toDraw(st, screens, now(), zone, sense)
+        if (wanted.isEmpty()) return st
+        drawing.value = true
+        try {
+            for ((albumId, n) in wanted) {
+                val a = st.album(albumId) ?: continue
+                val maker = a.maker ?: continue
+                withContext(Dispatchers.IO) {
+                    // Starred designs steer it toward their patterns (Presets.fresh).
+                    val stars =
+                        a.starred
+                            .mapNotNull { images.design(it)?.motif }
+                            .groupingBy { it }
+                            .eachCount()
+                    repeat(n) {
+                        var id = 0L
+                        store.update {
+                            id = it.nextId
+                            it.copy(nextId = id + 1)
+                        }
+                        if (!images.make(Presets.fresh(maker, Random.nextInt(), stars), id)) return@repeat
+                        var kept = false
+                        store.update { s ->
+                            s.copy(
+                                albums =
+                                    s.albums.map {
+                                        if (it.id == albumId && it.maker != null) it.copy(images = it.images + id).also { kept = true } else it
+                                    },
+                            )
+                        }
+                        // Deleted, or made ordinary, while it drew.
+                        if (!kept) images.delete(id)
+                    }
+                }
+            }
+        } finally {
+            drawing.value = false
+        }
+        return store.state.value
+    }
+
+    /** With Clear unstarred designs on, deletes what [Plan.tidy] says a generating album no longer needs. */
+    private suspend fun tidy() {
+        var gone = emptySet<Long>()
+        store.update { st ->
+            gone = Plan.tidy(st)
+            if (gone.isEmpty()) {
+                st
+            } else {
+                st.copy(
+                    albums = st.albums.map { if (it.maker != null) it.copy(images = it.images - gone) else it },
+                    home = st.home.copy(frames = st.home.frames - gone),
+                    lock = st.lock.copy(frames = st.lock.frames - gone),
+                )
+            }
+        }
+        withContext(Dispatchers.IO) { gone.forEach(images::delete) }
+    }
 
     /** Draws what changed between [before] and [after], saves the new progress, and sets the next alarm. */
     private suspend fun commit(

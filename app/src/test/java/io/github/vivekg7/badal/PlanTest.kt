@@ -1,5 +1,6 @@
 package io.github.vivekg7.badal
 
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -248,5 +249,67 @@ class PlanTest {
         assertTrue(Plan.rotates(st.copy(modes = listOf(Mode(300, "Night", Cue.DARK, home = 200))), Screen.HOME))
         // A picture that is no longer in any album names nothing.
         assertNull(st.pool(42))
+    }
+
+    private val fresh =
+        base.copy(
+            albums = base.albums + Album(300, "Fresh", listOf(21L, 22L, 23L), maker = Maker()),
+            home = Rotation(enabled = true, albumId = 300),
+            lock = Rotation(enabled = true, albumId = 300),
+        )
+
+    @Test
+    fun aGeneratingAlbumDrawsOneDesignForEachScreenThatMoves() {
+        assertEquals(mapOf(300L to 2), Plan.toDraw(fresh, Screen.entries, at(9), zone))
+        assertEquals(mapOf(300L to 1), Plan.toDraw(fresh, listOf(Screen.LOCK), at(9), zone))
+        // A lock screen that copies home's picture draws nothing of its own.
+        val same = fresh.copy(lock = fresh.lock.copy(sameAsHome = true))
+        assertEquals(mapOf(300L to 1), Plan.toDraw(same, Screen.entries, at(9), zone))
+        assertEquals(emptyMap<Long, Int>(), Plan.toDraw(base, Screen.entries, at(9), zone))
+    }
+
+    @Test
+    fun aGeneratingAlbumShowsItsNewestAndEachScreenItsOwn() {
+        val st = Plan.advance(fresh, Screen.entries, at(9), zone)
+        assertEquals(23L, st.homeNow.current)
+        assertEquals(22L, st.lockNow.current)
+        // Previous still walks back through earlier designs.
+        assertEquals(listOf(21L), Plan.advance(st.copy(homeNow = st.homeNow.copy(current = 21)), listOf(Screen.HOME), at(10), zone).homeNow.history)
+        // In order or shuffled, the newest wins.
+        val ordered = fresh.copy(home = fresh.home.copy(order = Order.IN_ORDER))
+        assertEquals(23L, Plan.advance(ordered, listOf(Screen.HOME), at(9), zone).homeNow.current)
+    }
+
+    @Test
+    fun aGeneratingAlbumKeepsItsIntervalWithOnePicture() {
+        val one = fresh.copy(albums = listOf(Album(300, "Fresh", listOf(21L), maker = Maker())), home = fresh.home.copy(everyMinutes = 30), lock = Rotation())
+        assertEquals(at(9, 30), Plan.nextAlarm(one.copy(homeNow = Progress(21, 300, at(9))), at(9), zone)?.at)
+    }
+
+    @Test
+    fun tidyKeepsTheNewestTheStarredAndWhatIsShown() {
+        val ids = (1L..15L).toList()
+        val st =
+            fresh.copy(
+                albums = listOf(Album(100, "Mine", ids.map { it + 100 }), Album(300, "Fresh", ids, starred = setOf(2L), maker = Maker())),
+                homeNow = Progress(current = 3),
+                lock = fresh.lock.copy(picture = 4),
+            )
+        assertEquals(setOf(1L, 5L), Plan.tidy(st))
+        assertEquals(emptySet<Long>(), Plan.tidy(st.copy(tidy = false)))
+    }
+
+    @Test
+    fun aGeneratingAlbumSavesAndLoads() {
+        val json = Json { ignoreUnknownKeys = true }
+        val st =
+            fresh.copy(
+                albums = listOf(Album(300, "Fresh", maker = Maker(setOf(Motif.DOTS), listOf(INK_BLACK), listOf(INK_WHITE), mapOf(Motif.WAVES to 2)))),
+            )
+        assertEquals(st, json.decodeFromString(State.serializer(), json.encodeToString(State.serializer(), st)))
+        // A state saved before plan 014 has ordinary albums and tidying on.
+        val old = json.decodeFromString(State.serializer(), """{"albums":[{"id":1,"name":"A","images":[5]}]}""")
+        assertNull(old.albums.single().maker)
+        assertTrue(old.tidy)
     }
 }
