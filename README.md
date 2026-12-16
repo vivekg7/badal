@@ -32,7 +32,8 @@ and the lock screen. _Badal_ (बदल) means "change".
   and spirals; stripes, waves, contours; tiles, star tiles, houndstooth,
   Bauhaus, marble; space-filling curves, fractals, spirographs and op art…).
   Start from any of 392 premade designs, change colours, size and weight, add
-  grain or fluted glass, and edit them again later
+  grain or fluted glass, and edit them again later. Take the colours from a
+  photo, or pick pattern colours in harmony with the background
   ([plan 005](docs/plans/005_designs.md),
   [plan 012](docs/plans/012_curves_spirographs.md),
   [plan 014](docs/plans/014_fresh_designs.md)).

@@ -1,7 +1,11 @@
 package io.github.vivekg7.badal.ui
 
+import android.graphics.ImageDecoder
 import android.util.LruCache
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +23,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -43,6 +48,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -85,8 +92,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.vivekg7.badal.Design
 import io.github.vivekg7.badal.Fill
+import io.github.vivekg7.badal.Harmony
 import io.github.vivekg7.badal.Motif
 import io.github.vivekg7.badal.Painter
+import io.github.vivekg7.badal.Palette
 import io.github.vivekg7.badal.Presets
 import io.github.vivekg7.badal.app
 import kotlinx.coroutines.Dispatchers
@@ -95,6 +104,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
@@ -335,6 +345,31 @@ fun DesignPage(
     val ratio = screenRatio()
     val movable = d.motif.centred || d.fill == Fill.RADIAL || d.fill == Fill.SWEEP
     var viewing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    // Colours from a photo (plan 014): the darkest fill the background, the rest become the inks.
+    val photo =
+        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val p =
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            val small =
+                                ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { dec, _, _ ->
+                                    dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                                    dec.setTargetSize(64, 64)
+                                }
+                            Palette.of(IntArray(small.width * small.height).also { small.getPixels(it, 0, small.width, 0, 0, small.width, small.height) })
+                        }.getOrDefault(emptyList())
+                    }
+                if (p.isEmpty()) {
+                    Toast.makeText(context, "Couldn't read that photo", Toast.LENGTH_SHORT).show()
+                } else {
+                    val back = p.take(if (p.size >= 4) 2 else 1)
+                    d = d.copy(colors = back, inks = p.drop(back.size).ifEmpty { Palette.harmony(Harmony.SHADES, p[0], p[0]) })
+                }
+            }
+        }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -415,7 +450,13 @@ fun DesignPage(
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Fill.entries.forEach { f -> FilterChip(d.fill == f, { d = d.copy(fill = f) }, { Text(f.label) }) }
                     }
-                    ColorRow(d.colors, if (d.fill == Fill.SOLID) 1 else 5) { d = d.copy(colors = it) }
+                    ColorRow(d.colors, if (d.fill == Fill.SOLID) 1 else 5, { d = d.copy(colors = it) }) {
+                        AssistChip(
+                            { photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            { Text("From a photo") },
+                            leadingIcon = { Icon(Icons.Image, null, Modifier.size(18.dp)) },
+                        )
+                    }
                     if (d.fill == Fill.LINEAR || d.fill == Fill.SWEEP) Setting("Angle", d.angle, 0..359, "°") { d = d.copy(angle = it) }
                     if (d.fill == Fill.MESH) {
                         OutlinedButton({ d = d.copy(seed = Random.nextInt(1, 100_000)) }, Modifier.padding(horizontal = 16.dp)) {
@@ -436,7 +477,22 @@ fun DesignPage(
                             Modifier.padding(16.dp, 8.dp, 16.dp, 0.dp),
                             style = MaterialTheme.typography.labelLarge,
                         )
-                        ColorRow(d.inks, if (d.motif.samples) 1 else 5) { d = d.copy(inks = it) }
+                        ColorRow(d.inks, if (d.motif.samples) 1 else 5, { d = d.copy(inks = it) }) {
+                            var open by remember { mutableStateOf(false) }
+                            Box {
+                                AssistChip({ open = true }, { Text("Harmony") }, leadingIcon = { Icon(Icons.Palette, null, Modifier.size(18.dp)) })
+                                DropdownMenu(open, { open = false }) {
+                                    // From the first background colour with a hue, as a grey has none to turn.
+                                    val base = (d.colors + d.inks).firstOrNull { c -> Palette.lab(c).let { hypot(it[1], it[2]) > 0.03 } } ?: d.colors.first()
+                                    Harmony.entries.forEach { h ->
+                                        DropdownMenuItem({ Text(h.label) }, {
+                                            d = d.copy(inks = Palette.harmony(h, base, d.colors.first()))
+                                            open = false
+                                        })
+                                    }
+                                }
+                            }
+                        }
                         Setting(if (d.motif.samples) "Shading" else "Opacity", d.opacity, 0..100, "%") { d = d.copy(opacity = it) }
                         Setting("Size", d.scale, 0..100) { d = d.copy(scale = it) }
                         Setting("Weight", d.weight, 0..100) { d = d.copy(weight = it) }
@@ -514,12 +570,16 @@ private fun Setting(
     }
 }
 
-/** A row of colour swatches: tap one to change or remove it, + to add one, up to [max]. Only the first [max] show. */
+/**
+ * A row of colour swatches: tap one to change or remove it, + to add one, up
+ * to [max]. Only the first [max] show. [more] follows them: ways to fill the row.
+ */
 @Composable
 private fun ColorRow(
     colors: List<Int>,
     max: Int,
     onChange: (List<Int>) -> Unit,
+    more: @Composable RowScope.() -> Unit,
 ) {
     var editing by remember { mutableStateOf<Int?>(null) }
     Row(
@@ -547,6 +607,7 @@ private fun ColorRow(
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Add, "Add a colour") }
         }
+        more()
     }
     editing?.let { i ->
         ColorDialog(

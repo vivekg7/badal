@@ -1,7 +1,8 @@
 # 014 — Fresh designs, colours from a photo, new patterns, tap for next
 
-Status: planned (2026-12-16). Step 1, the nine patterns and fluted glass,
-built (2026-12-16), from contact sheets on the Android 17 emulator.
+Status: planned (2026-12-16). Built on the Android 17 emulator (2026-12-16):
+step 1, the nine patterns and fluted glass, from contact sheets; step 2,
+colours from a photo and harmonies.
 
 ## Problem
 
@@ -149,6 +150,23 @@ In the designer's colour rows, beside the swatches:
     tested).
 
 A generating album's own colours use the same row.
+
+**As built:**
+
+- **From a photo** sits in the Background row, since it fills both rows:
+  the two darkest of five colours fill the background (one, if the photo
+  gives fewer than four), the rest the pattern. Colours closer than a
+  just-visible step are merged, so a plain photo gives fewer; one that gives
+  a single colour gets Shades of it for the pattern, so the pattern shows.
+  K-means starts from the lightness quantiles, so a photo always gives the
+  same palette.
+- **Harmony** sits in the Pattern colours row and replaces the inks. Its
+  hue is the first colour, background then pattern, that has one: a black or
+  grey background has no hue to turn.
+- **Ink lightness** goes to whichever end is farther from the background
+  (0.75–0.9 over a dark one, 0.25–0.4 over a light one), all inks alike;
+  Shades steps toward the background from there. Chroma is the base's, kept
+  between 0.1 and 0.2, and cut to fit sRGB without moving lightness or hue.
 
 ### Nine patterns and a fluted-glass finish: 84 patterns, about 392 presets
 

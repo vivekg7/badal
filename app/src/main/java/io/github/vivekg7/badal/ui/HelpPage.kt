@@ -92,6 +92,11 @@ private val help =
                     "There, Edit changes its colours, pattern and finish, and Add to album adds it as it is. Long-press " +
                     "several to add them as they are. In the designer, drag on the preview to move a pattern that grows " +
                     "from a point, or a radial or sweep fill. Edit design, in a picture's menu, changes it later.",
+                "Colours from a photo, or in harmony" to
+                    "In the designer, From a photo takes the main colours of a photo you pick: the darkest fill the " +
+                    "background, the rest the pattern. Badal sees only that photo, and keeps nothing of it. Harmony gives " +
+                    "the pattern colours that go with the background's: opposite it, beside it, evenly round the colour " +
+                    "wheel, or lighter and darker shades of it. Either way you can change any colour after.",
                 "Saving to the gallery" to
                     "The download button in the designer saves the design to your gallery, in Pictures/Badal, without adding " +
                     "it to an album. In an album, Save to gallery is in a picture's menu, or select several. Photos are " +
