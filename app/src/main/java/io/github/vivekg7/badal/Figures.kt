@@ -1,8 +1,10 @@
 package io.github.vivekg7.badal
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -319,6 +321,202 @@ object Figures {
                         out += Rhomb(p, s - r == 1 || s - r == 4, r, s)
                     }
                 }
+            }
+        }
+        return out
+    }
+
+    /** The tilings star tiles are drawn on, by their vertex figure. */
+    enum class Tiling {
+        /** Octagons and squares. */
+        T488,
+
+        /** Hexagons. */
+        T666,
+
+        /** Dodecagons and triangles. */
+        T31212,
+    }
+
+    /**
+     * [tiling] with edges of 1, as polygons (corners x, y in turn, going
+     * round), every one whose centre lies within [reach] of (0, 0).
+     */
+    fun tiling(
+        tiling: Tiling,
+        reach: Double,
+    ): List<DoubleArray> {
+        val out = mutableListOf<DoubleArray>()
+
+        fun regular(
+            cx: Double,
+            cy: Double,
+            n: Int,
+            first: Double,
+        ) {
+            if (cx * cx + cy * cy > reach * reach) return
+            val r = 0.5 / sin(PI / n)
+            out += DoubleArray(n * 2) { if (it % 2 == 0) cx + r * cos(first + 2 * PI * (it / 2) / n) else cy + r * sin(first + 2 * PI * (it / 2) / n) }
+        }
+        when (tiling) {
+            Tiling.T488 -> {
+                // Octagons with their flat sides along the axes, squares standing on a corner between them.
+                val a = 1 + sqrt(2.0)
+                val n = ceil(reach / a).toInt() + 1
+                for (j in -n..n) {
+                    for (i in -n..n) {
+                        regular(i * a, j * a, 8, PI / 8)
+                        regular((i + 0.5) * a, (j + 0.5) * a, 4, 0.0)
+                    }
+                }
+            }
+
+            Tiling.T666 -> {
+                val n = ceil(reach / sqrt(3.0)).toInt() + 1
+                for (j in -n..n) {
+                    for (i in -n..n) regular((i + (j.mod(2)) * 0.5) * sqrt(3.0), j * 1.5, 6, PI / 6)
+                }
+            }
+
+            Tiling.T31212 -> {
+                // Dodecagons on a triangular lattice, sharing an edge with each of six; triangles in the gaps.
+                val d = 2 + sqrt(3.0)
+                val n = ceil(reach / d).toInt() + 1
+                for (j in -n..n) {
+                    for (i in -n..n) {
+                        val x = (i + j * 0.5) * d
+                        val y = j * d * sqrt(3.0) / 2
+                        regular(x, y, 12, PI / 12)
+                        regular(x + d / 2, y + d / (2 * sqrt(3.0)), 3, -PI / 2)
+                        regular(x + d / 2, y - d / (2 * sqrt(3.0)), 3, PI / 2)
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    /**
+     * Star-and-rosette lines by Hankin's method: from the middle of every
+     * edge, two rays lean into the polygon at [contact] radians from the edge,
+     * one toward each end, and each runs until it meets the ray leaning toward
+     * the same corner from the next edge. A ray carries on straight into the
+     * polygon on the edge's other side, so the lines run unbroken across the
+     * tiling. As x1, y1, x2, y2 for each line, from an edge's middle to where
+     * it meets the other.
+     */
+    fun hankin(
+        polygons: List<DoubleArray>,
+        contact: Double,
+    ): DoubleArray {
+        val out = DoubleArray(polygons.sumOf { it.size * 4 })
+        var o = 0
+        for (p in polygons) {
+            val n = p.size / 2
+            // The corners go round anticlockwise (y down: clockwise on screen); the inside is on the left of each edge.
+            for (q in 0 until n) {
+                val ax = p[q * 2]
+                val ay = p[q * 2 + 1]
+                val bx = p[(q + 1) % n * 2]
+                val by = p[(q + 1) % n * 2 + 1]
+                val cx = p[(q + 2) % n * 2]
+                val cy = p[(q + 2) % n * 2 + 1]
+                // Edge a-b leaning toward b, and edge b-c leaning toward b: they meet on b's bisector.
+                val m1x = (ax + bx) / 2
+                val m1y = (ay + by) / 2
+                val m2x = (bx + cx) / 2
+                val m2y = (by + cy) / 2
+                val d1 = turn(bx - ax, by - ay, contact)
+                val d2 = turn(bx - cx, by - cy, -contact)
+                // m1 + t d1 = m2 + u d2. In a square at 45° the two rays are one line, and meet halfway.
+                val det = d1[0] * -d2[1] + d2[0] * d1[1]
+                val t = if (abs(det) < 1e-9) hypot(m2x - m1x, m2y - m1y) / 2 / hypot(d1[0], d1[1]) else ((m2x - m1x) * -d2[1] + d2[0] * (m2y - m1y)) / det
+                val px = m1x + t * d1[0]
+                val py = m1y + t * d1[1]
+                out[o++] = m1x
+                out[o++] = m1y
+                out[o++] = px
+                out[o++] = py
+                out[o++] = m2x
+                out[o++] = m2y
+                out[o++] = px
+                out[o++] = py
+            }
+        }
+        return out
+    }
+
+    /** ([x], [y]) turned by [a] radians. */
+    private fun turn(
+        x: Double,
+        y: Double,
+        a: Double,
+    ) = doubleArrayOf(x * cos(a) - y * sin(a), x * sin(a) + y * cos(a))
+
+    /** Which sides of a circuit tile a trace leaves by. */
+    const val UP = 1
+    const val RIGHT = 2
+    const val DOWN = 4
+    const val LEFT = 8
+
+    /**
+     * Circuit traces on a [cols] by [rows] grid: for each tile, the sides a
+     * trace crosses ([UP], [RIGHT], [DOWN], [LEFT]). Placed row by row, left to
+     * right, so each tile takes its top and left from the tiles already placed
+     * and only picks its right and bottom: every side matches its neighbour's.
+     * A trace mostly runs straight on, sometimes bends or ends in a pad;
+     * [density], 0 to 1, is how often a new one starts.
+     */
+    fun circuit(
+        cols: Int,
+        rows: Int,
+        density: Double,
+        seed: Int,
+    ): IntArray {
+        val rnd = Random(seed)
+        val out = IntArray(cols * rows)
+        for (j in 0 until rows) {
+            for (i in 0 until cols) {
+                // The outer sides of the first row and column come from tiles off the grid: random as well.
+                val up = if (j > 0) out[(j - 1) * cols + i] and DOWN != 0 else rnd.nextDouble() < density / 2
+                val left = if (i > 0) out[j * cols + i - 1] and RIGHT != 0 else rnd.nextDouble() < density / 2
+                var right = false
+                var down = false
+                val r = rnd.nextDouble()
+                when {
+                    up && left -> {
+                        // Two coming in: a bend joins them; now and then a third leaves.
+                        if (r < 0.1) {
+                            right = true
+                        } else if (r < 0.2) {
+                            down = true
+                        }
+                    }
+
+                    up -> {
+                        if (r < 0.65) {
+                            down = true
+                        } else if (r < 0.88) {
+                            right = true
+                        }
+                    }
+
+                    left -> {
+                        if (r < 0.65) {
+                            right = true
+                        } else if (r < 0.88) {
+                            down = true
+                        }
+                    }
+
+                    r < density -> {
+                        // A new trace: out one side, or round a bend out of both.
+                        val s = rnd.nextDouble()
+                        right = s < 0.7
+                        down = s >= 0.4
+                    }
+                }
+                out[j * cols + i] = (if (up) UP else 0) or (if (left) LEFT else 0) or (if (right) RIGHT else 0) or (if (down) DOWN else 0)
             }
         }
         return out

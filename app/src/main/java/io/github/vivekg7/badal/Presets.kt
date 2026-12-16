@@ -166,6 +166,15 @@ object Presets {
             Motif.WHIRL -> d.copy(scale = 62, weight = 10, opacity = 70)
             Motif.WHIRLS -> d.copy(scale = 65, weight = 15, opacity = 75)
             Motif.HARMONOGRAPH -> d.copy(scale = 62, weight = 15, opacity = 85)
+            Motif.STAR_TILES -> d.copy(scale = 75, weight = 30, opacity = 70)
+            Motif.ASANOHA -> d.copy(scale = 70, weight = 25, opacity = 50)
+            Motif.HOUNDSTOOTH -> d.copy(scale = 40, weight = 50, opacity = 28)
+            Motif.MULTI_TRUCHET -> d.copy(scale = 60, weight = 50, opacity = 80)
+            Motif.CIRCUIT -> d.copy(scale = 55, weight = 60, opacity = 75)
+            Motif.SOFT_SHAPES -> d.copy(scale = 55, weight = 50, opacity = 85)
+            Motif.BULGE -> d.copy(scale = 35, weight = 60, opacity = 85)
+            Motif.CHLADNI -> d.copy(scale = 60, weight = 35, opacity = 80)
+            Motif.DITHER -> d.copy(scale = 40, weight = 50, opacity = 80)
         }
     }
 
@@ -295,7 +304,7 @@ object Presets {
 
     val all: List<Design> by lazy { groups.flatMap { it.second } }
 
-    /** Something new from the parts above: a pattern, a palette, sizes nudged, sometimes grain. The same [seed] makes the same design. */
+    /** Something new from the parts above: a pattern, a palette, sizes nudged, sometimes grain or fluted glass. The same [seed] makes the same design. */
     fun random(seed: Int): Design {
         val r = Random(seed)
         val motifs = Motif.entries.filter { it != Motif.NONE }
@@ -312,6 +321,8 @@ object Presets {
         if (m.turns) d = d.copy(turn = listOf(0, 0, 15, 30, 45, 60, 90)[r.nextInt(7)])
         if (r.nextInt(4) == 0) d = d.copy(grain = 10)
         if (r.nextInt(5) == 0) d = d.copy(vignette = 25)
+        // Fluted glass is drawn last, so old seeds still give what they gave before it.
+        if (r.nextInt(8) == 0) d = d.copy(flutes = 20 + r.nextInt(50))
         return d
     }
 }

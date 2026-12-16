@@ -1,6 +1,7 @@
 # 014 — Fresh designs, colours from a photo, new patterns, tap for next
 
-Status: planned (2026-12-16).
+Status: planned (2026-12-16). Step 1, the nine patterns and fluted glass,
+built (2026-12-16), from contact sheets on the Android 17 emulator.
 
 ## Problem
 
@@ -192,6 +193,23 @@ design:
 - Rotation doesn't turn it; it is the screen's own direction.
 
 Surprise me and fresh designs add it now and then.
+
+**As built:**
+
+- **The new patterns go last in `Motif`.** A preset's palette follows its
+  pattern's place in the list, so inserting them among their groups would
+  have recoloured the existing gallery. `Motif.grouped` puts each group
+  together for the picker; the gallery already grouped them.
+- **What Weight does where a mark has no size:** in Truchet, how often a
+  tile splits; in Circuit, how many traces and how heavy; in Soft shapes, how
+  close they pack; in Bulge, how much it swells; in Dither, how much is
+  inked. Truchet's arcs must stay a third of a tile wide, or the sizes no
+  longer join.
+- **Chladni doesn't turn:** its lines come from a grid over the screen, as
+  Contours' do, and a turned grid would leave the corners bare.
+- **Soft shapes:** one seed in four draws the single large shape with echoes.
+- **Fluted glass** lightens as well as scales each reed's highlight, so it
+  shows over black.
 
 Each new pattern gets four palettes, as before, and a base look tuned on
 contact sheets (plan 005's debug hook).

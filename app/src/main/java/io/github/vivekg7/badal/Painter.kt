@@ -44,6 +44,7 @@ object Painter {
         val c = Canvas(out)
         background(c, d, w.toFloat(), h.toFloat())
         if (d.motif != Motif.NONE) Pen(c, d, w.toFloat(), h.toFloat(), out).draw()
+        if (d.flutes > 0) flutes(out, d.flutes)
         if (d.vignette > 0) {
             val r = hypot(w / 2f, h / 2f)
             val dark = Color.argb(d.vignette * 255 / 100, 0, 0, 0)
@@ -161,6 +162,47 @@ object Painter {
             px[i] = (c and 0xFF000000.toInt()) or (r shl 16) or (g shl 8) or bl
         }
         b.setPixels(px, 0, w, 0, 0, w, h)
+    }
+
+    /**
+     * Fluted glass (plan 014): upright reeds, each a cylinder lens showing a
+     * wider slice of what is under it, squeezed and mirrored, lit from the
+     * left. It goes the screen's way, whatever the pattern's rotation.
+     */
+    private fun flutes(
+        b: Bitmap,
+        amount: Int,
+    ) {
+        val w = b.width
+        val h = b.height
+        val reed = w / (3f + 0.25f * amount)
+        val from = IntArray(w)
+        val light = FloatArray(w)
+        val shine = FloatArray(w)
+        for (x in 0 until w) {
+            val mid = (floor(x / reed) + 0.5f) * reed
+            // -1 at a reed's left edge, 1 at its right.
+            val t = (x + 0.5f - mid) / (reed / 2)
+            from[x] = (mid - t * reed * 0.8f).roundToInt().coerceIn(0, w - 1)
+            light[x] = 1f - 0.22f * exp(-((t - 0.9f) / 0.2f).pow(2)) - 0.05f * t
+            // Light added, not only scaled, so it shows on black too.
+            shine[x] = 34f * exp(-((t + 0.65f) / 0.16f).pow(2))
+        }
+        val row = IntArray(w)
+        val out = IntArray(w)
+        for (y in 0 until h) {
+            b.getPixels(row, 0, w, 0, y, w, 1)
+            for (x in 0 until w) {
+                val c = row[from[x]]
+                val l = light[x]
+                val add = shine[x]
+                val r = ((c shr 16 and 0xFF) * l + add).toInt().coerceIn(0, 255)
+                val g = ((c shr 8 and 0xFF) * l + add).toInt().coerceIn(0, 255)
+                val bl = ((c and 0xFF) * l + add).toInt().coerceIn(0, 255)
+                out[x] = (c and 0xFF000000.toInt()) or (r shl 16) or (g shl 8) or bl
+            }
+            b.setPixels(out, 0, w, 0, y, w, 1)
+        }
     }
 
     fun farthest(
@@ -300,6 +342,15 @@ private class Pen(
             Motif.WHIRL -> whirl()
             Motif.WHIRLS -> whirls()
             Motif.HARMONOGRAPH -> harmonograph()
+            Motif.STAR_TILES -> starTiles()
+            Motif.ASANOHA -> asanoha()
+            Motif.HOUNDSTOOTH -> houndstooth()
+            Motif.MULTI_TRUCHET -> multiTruchet()
+            Motif.CIRCUIT -> circuit()
+            Motif.SOFT_SHAPES -> softShapes()
+            Motif.BULGE -> bulge()
+            Motif.CHLADNI -> chladni()
+            Motif.DITHER -> dither()
         }
         c.restore()
         if (layered) c.restore()
@@ -1858,6 +1909,409 @@ private class Pen(
                 (if (it % 2 == 0) ox else oy) + (size * v * fade).toFloat()
             }
         trail(p, u * (0.7f + 4 * k))
+    }
+
+    // --- plan 014: star tiles, asanoha, houndstooth, Truchet, circuit, soft shapes, op art
+
+    /** Islamic stars and rosettes over a tiling (Figures.hankin): the seed picks the tiling and how sharp the stars are. */
+    fun starTiles() {
+        val tiling = Figures.Tiling.entries[(d.seed - 1).mod(3)]
+        val contact = listOf(45.0, 54.0, 60.0, 67.5, 72.0)[((d.seed - 1) / 3).mod(5)]
+        val edge =
+            s *
+                when (tiling) {
+                    Figures.Tiling.T488 -> 0.55f
+                    Figures.Tiling.T666 -> 0.7f
+                    Figures.Tiling.T31212 -> 0.42f
+                }
+        val polys =
+            Figures.tiling(tiling, (reach / edge + 3).toDouble()).filter { p ->
+                seen(ox + p[0].toFloat() * edge, oy + p[1].toFloat() * edge, edge * 4)
+            }
+        // Each kind of polygon in its own ink: the rosettes in one, the stars between them in the next.
+        val sides = polys.map { it.size / 2 }.distinct().sortedDescending()
+        val p = stroke(edge * (0.03f + 0.2f * k))
+        for ((q, n) in sides.withIndex()) {
+            val seg = Figures.hankin(polys.filter { it.size / 2 == n }, Math.toRadians(contact))
+            val pts = FloatArray(seg.size) { (if (it % 2 == 0) ox else oy) + seg[it].toFloat() * edge }
+            c.drawLines(pts, p.ink(ink(q)))
+        }
+    }
+
+    /** Asanoha, the hemp leaf: a grid of triangles, each joined from its middle to its corners, so six-pointed leaves meet at every corner. */
+    fun asanoha() {
+        val a = s * 1.2f
+        val th = a * 0.866f
+        val ny = (reach / th).toInt() + 1
+        val nx = (reach / (a / 2)).toInt() + 2
+        val edges = Floats()
+        val spokes = Floats()
+        for (j in -ny..ny) {
+            val y = oy + j * th
+            for (i in -nx..nx) {
+                val x = ox + i * a / 2
+                if (!seen(x + a / 2, y + th / 2, a)) continue
+                val up = (i + j).mod(2) == 0
+                val px = floatArrayOf(x, x + a / 2, x + a)
+                val py = if (up) floatArrayOf(y + th, y, y + th) else floatArrayOf(y, y + th, y)
+                val mx = x + a / 2
+                val my = if (up) y + th * 2 / 3 else y + th / 3
+                for (q in 0 until 3) {
+                    spokes.add(mx, my)
+                    spokes.add(px[q], py[q])
+                }
+                // Each edge once: the up triangles draw all three, the down ones none.
+                if (up) {
+                    for (q in 0 until 3) {
+                        edges.add(px[q], py[q])
+                        edges.add(px[(q + 1) % 3], py[(q + 1) % 3])
+                    }
+                }
+            }
+        }
+        val width = a * (0.012f + 0.08f * k)
+        c.drawLines(edges.a, 0, edges.n, stroke(width).ink(ink(0)))
+        c.drawLines(spokes.a, 0, spokes.n, stroke(width * 0.8f).ink(ink(1)))
+    }
+
+    /**
+     * Houndstooth, as it is woven: four dark threads then four light, both
+     * ways, in a 2/2 twill. Where dark crosses dark it is solid, light on
+     * light empty, and where they cross each other the twill shows as
+     * diagonal bands, drawn here as straight ones. Weight widens the bands.
+     */
+    fun houndstooth() {
+        val q = s * 0.25f
+        val band = 1 + 2 * k
+
+        // Bands across the quarter at (x0, y0), centred where x + y = mid (mod 4), in threads.
+        fun bands(
+            x0: Float,
+            y0: Float,
+            mid: Float,
+        ): Path {
+            val strips = Path()
+            var lo = x0 + y0 - 8 + (mid - band / 2 - (x0 + y0)).mod(4f)
+            while (lo < x0 + y0 + 8) {
+                val ya = y0 - 1
+                val yb = y0 + 5
+                strips.addPath(poly(lo - ya, ya, lo + band - ya, ya, lo + band - yb, yb, lo - yb, yb))
+                lo += 4
+            }
+            strips.op(Path().apply { addRect(x0, y0, x0 + 4, y0 + 4, Path.Direction.CW) }, Path.Op.INTERSECT)
+            return strips
+        }
+        val tile = Path()
+        tile.addRect(0f, 0f, 4f, 4f, Path.Direction.CW)
+        tile.op(bands(4f, 0f, 3.5f), Path.Op.UNION)
+        tile.op(bands(0f, 4f, 1.5f), Path.Op.UNION)
+        tile.transform(Matrix().apply { setScale(q, q) })
+        // One path for every tile, so where they meet no seam shows.
+        val all = Path()
+        lattice(q * 8, q * 8) { x, y, _, _ -> if (seen(x + q * 4, y + q * 4, q * 8)) all.addPath(tile, x, y) }
+        c.drawPath(all, fill.ink(ink(0)))
+    }
+
+    /**
+     * Christopher Carlson's multi-scale Truchet tiles: arcs a third of a tile
+     * wide, tiles split into four smaller ones at random, each size in the
+     * other's colours. Every tile has "wings", discs a third of its size on its
+     * corners, so where a large and a small tile meet, the lines still join.
+     * Weight is how often a tile splits.
+     */
+    fun multiTruchet() {
+        val clear = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
+        val col = ink(0)
+        val split = 0.08f + 0.4f * k
+        var size = s * 2
+        var tiles = mutableListOf<Pair<Float, Float>>()
+        lattice(size, size) { x, y, _, _ -> if (seen(x + size / 2, y + size / 2, size)) tiles += x to y }
+        for (depth in 0 until 3) {
+            val next = mutableListOf<Pair<Float, Float>>()
+            val ink = Paint(fill).ink(col)
+            val (fore, back) = if (depth % 2 == 0) ink to clear else clear to ink
+            for ((x, y) in tiles) {
+                if (depth < 2 && rnd.nextFloat() < split) {
+                    val half = size / 2
+                    next += listOf(x to y, x + half to y, x to y + half, x + half to y + half)
+                    continue
+                }
+                c.drawRect(x, y, x + size, y + size, back)
+                val arc =
+                    Paint(fore).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = size / 3
+                    }
+                val r = size / 2
+                if (rnd.nextBoolean()) {
+                    c.drawArc(x - r, y - r, x + r, y + r, 0f, 90f, false, arc)
+                    c.drawArc(x + size - r, y + size - r, x + size + r, y + size + r, 180f, 90f, false, arc)
+                } else {
+                    c.drawArc(x + size - r, y - r, x + size + r, y + r, 90f, 90f, false, arc)
+                    c.drawArc(x - r, y + size - r, x + r, y + size + r, 270f, 90f, false, arc)
+                }
+                for ((cx, cy) in listOf(x to y, x + size to y, x to y + size, x + size to y + size)) c.drawCircle(cx, cy, size / 6, back)
+            }
+            tiles = next
+            size /= 2
+        }
+    }
+
+    /**
+     * A circuit board: traces that run on, bend at 45° and end in pads
+     * (Figures.circuit), on a grid round the point. Weight is how heavy the
+     * traces are; the second ink, if any, colours the pads.
+     */
+    fun circuit() {
+        val g = s * 0.5f
+        val n = min(600, (reach * 2 / g).toInt() + 2)
+        val grid = Figures.circuit(n, n, 0.12 + 0.3 * k, d.seed)
+        val x0 = ox - n / 2 * g
+        val y0 = oy - n / 2 * g
+        val tw = g * (0.07f + 0.12f * k)
+        val lines = Floats()
+        val pads = mutableListOf<Float>()
+        val joins = mutableListOf<Float>()
+        val half = g / 2
+        for (j in 0 until n) {
+            for (i in 0 until n) {
+                val t = grid[j * n + i]
+                if (t == 0) continue
+                val cx = x0 + i * g + half
+                val cy = y0 + j * g + half
+                if (!seen(cx, cy, g)) continue
+                val sides = listOf(Figures.UP, Figures.RIGHT, Figures.DOWN, Figures.LEFT).filter { t and it != 0 }
+                val mx =
+                    sides.map {
+                        cx +
+                            if (it == Figures.RIGHT) {
+                                half
+                            } else if (it == Figures.LEFT) {
+                                -half
+                            } else {
+                                0f
+                            }
+                    }
+                val my =
+                    sides.map {
+                        cy +
+                            if (it == Figures.DOWN) {
+                                half
+                            } else if (it == Figures.UP) {
+                                -half
+                            } else {
+                                0f
+                            }
+                    }
+                when (sides.size) {
+                    1 -> {
+                        lines.add(mx[0], my[0])
+                        lines.add(cx, cy)
+                        pads += cx
+                        pads += cy
+                    }
+
+                    2 -> {
+                        // Straight through, or a bend: the 45° line from one side's middle to the other's.
+                        lines.add(mx[0], my[0])
+                        lines.add(mx[1], my[1])
+                    }
+
+                    else -> {
+                        for (q in sides.indices) {
+                            lines.add(mx[q], my[q])
+                            lines.add(cx, cy)
+                        }
+                        joins += cx
+                        joins += cy
+                    }
+                }
+            }
+        }
+        c.drawLines(lines.a, 0, lines.n, stroke(tw).ink(ink(0)))
+        val padInk = fill.ink(ink(1))
+        for (q in joins.indices step 2) c.drawRect(joins[q] - tw * 1.6f, joins[q + 1] - tw * 1.6f, joins[q] + tw * 1.6f, joins[q + 1] + tw * 1.6f, padInk)
+        for (q in pads.indices step 2) c.drawCircle(pads[q], pads[q + 1], tw * 1.9f, padInk)
+        // Vias: each pad drilled through.
+        val clear = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
+        for (q in pads.indices step 2) c.drawCircle(pads[q], pads[q + 1], tw * 0.8f, clear)
+    }
+
+    /** A soft shape round ([cx], [cy]) reaching [r]: r(θ) = R(1 + a cos nθ), [n] lobes [a] deep, turned [turn] radians. */
+    fun soft(
+        cx: Float,
+        cy: Float,
+        r: Float,
+        n: Int,
+        a: Float,
+        turn: Float,
+    ) = Path().apply {
+        val big = r / (1 + a)
+        val steps = 24 * n
+        for (q in 0..steps) {
+            val t = 2 * PI.toFloat() * q / steps
+            val rr = big * (1 + a * cos(n * t))
+            val x = cx + rr * cos(t + turn)
+            val y = cy + rr * sin(t + turn)
+            if (q == 0) moveTo(x, y) else lineTo(x, y)
+        }
+        close()
+    }
+
+    /**
+     * Rounded shapes like stickers: cookies, clovers, flowers and bursts.
+     * Mostly scattered close without touching; one seed in four, a single
+     * large shape at the point with echoes round it. Weight packs them closer.
+     */
+    fun softShapes() {
+        // Lobes and how deep they go: cookie, clover, flower, burst, gem, scallop.
+        val kinds = listOf(9 to 0.07f, 4 to 0.24f, 6 to 0.17f, 12 to 0.06f, 5 to 0.05f, 3 to 0.14f)
+        if (d.seed % 4 == 0) {
+            val (n, a) = kinds[rnd.nextInt(kinds.size)]
+            val r = s * 2.4f
+            val turn = rnd.nextFloat() * 2 * PI.toFloat()
+            val p = stroke(r * (0.015f + 0.06f * k))
+            for (q in 6 downTo 1) c.drawPath(soft(ox, oy, r * (1 + q * 0.32f), n, a, turn), p.ink(ink(q)))
+            c.drawPath(soft(ox, oy, r, n, a, turn), fill.ink(ink(0)))
+            return
+        }
+        val gap = s * (0.45f - 0.38f * k)
+        val cs = Figures.packing(w.toDouble(), h.toDouble(), (s * 1.3f).toDouble(), (s * 0.3f).toDouble(), gap.toDouble(), d.seed)
+        for (cc in cs) {
+            val (n, a) = kinds[rnd.nextInt(kinds.size)]
+            val path = soft(cc.x.toFloat(), cc.y.toFloat(), cc.r.toFloat(), n, a, rnd.nextFloat() * 2 * PI.toFloat())
+            if (rnd.nextInt(5) == 0) c.drawPath(path, stroke(cc.r.toFloat() * 0.12f).ink(anyInk())) else c.drawPath(path, fill.ink(anyInk()))
+        }
+    }
+
+    /**
+     * Op art after Vasarely: checks seen through a lens round the point, so
+     * the middle swells like a sphere and its rim is squeezed. Weight is how
+     * much it swells.
+     */
+    fun bulge() {
+        val cell = s * 0.5f
+        val lens = w * 0.42f
+        val swell = 0.3f + 0.65f * k
+
+        // A point moved out from the point, the most near the middle, not at all past the rim.
+        fun warp(
+            x: Float,
+            y: Float,
+            out: FloatArray,
+            at: Int,
+        ) {
+            val dx = x - ox
+            val dy = y - oy
+            val dd = hypot(dx, dy) / lens
+            val f = if (dd >= 1f) 1f else 1f + swell * (1 - dd)
+            out[at] = ox + dx * f
+            out[at + 1] = oy + dy * f
+        }
+        val path = Path()
+        val m = 6
+        val edge = FloatArray(m * 8)
+        val n = (reach / cell).toInt() + 2
+        for (j in -n..n) {
+            for (i in -n..n) {
+                if ((i + j).mod(2) != 0) continue
+                val x = ox + i * cell
+                val y = oy + j * cell
+                if (!seen(x, y, cell * 2)) continue
+                if (hypot(x - ox, y - oy) > lens + cell * 2) {
+                    path.addRect(x, y, x + cell, y + cell, Path.Direction.CW)
+                    continue
+                }
+                // Inside the lens the sides bend: each is cut in [m] steps.
+                for (q in 0 until m) {
+                    val t = q.toFloat() / m * cell
+                    warp(x + t, y, edge, q * 2)
+                    warp(x + cell, y + t, edge, (m + q) * 2)
+                    warp(x + cell - t, y + cell, edge, (2 * m + q) * 2)
+                    warp(x, y + cell - t, edge, (3 * m + q) * 2)
+                }
+                path.addPath(poly(*edge))
+            }
+        }
+        c.drawPath(path, fill.ink(ink(0)))
+    }
+
+    /**
+     * Chladni figures: where sand gathers on a square plate ringing at one of
+     * its notes, the lines where cos(nπx)cos(mπy) ± cos(mπx)cos(nπy) is 0.
+     * The seed picks the note. Size is the plate; it repeats past its edges.
+     */
+    fun chladni() {
+        val n = 3 + rnd.nextInt(5)
+        val m = n + 1 + rnd.nextInt(5)
+        val sign = if (rnd.nextBoolean()) 1f else -1f
+        val plate = s * 7
+        val g = max(2f, w / 120f)
+        val gx = (w / g).toInt() + 2
+        val gy = (h / g).toInt() + 2
+        val pi = PI.toFloat()
+        val v =
+            FloatArray(gx * gy) {
+                val x = ((it % gx) * g - ox) / plate + 0.5f
+                val y = ((it / gx) * g - oy) / plate + 0.5f
+                cos(n * pi * x) * cos(m * pi * y) + sign * cos(m * pi * x) * cos(n * pi * y)
+            }
+        val segs = Floats()
+        for (j in 0 until gy - 1) {
+            for (i in 0 until gx - 1) march(v[j * gx + i], v[j * gx + i + 1], v[(j + 1) * gx + i + 1], v[(j + 1) * gx + i], 0f, i * g, j * g, g, segs)
+        }
+        c.drawLines(segs.a, 0, segs.n, stroke(u * (1.5f + 12 * k)).ink(ink(0)))
+    }
+
+    /**
+     * Ordered dithering, the 1-bit look: the background's light and dark
+     * redrawn in chunky pixels of ink through a Bayer matrix. Over one plain
+     * colour it fades out from the point instead. With more inks, each is a
+     * step darker or lighter. Weight is how much is inked.
+     */
+    fun dither() {
+        val px = max(u * 4, s * 0.3f)
+        val gw = (w / px).toInt() + 1
+        val gh = (h / px).toInt() + 1
+        val lum = FloatArray(gw * gh)
+        for (j in 0 until gh) {
+            for (i in 0 until gw) {
+                val col = bg.getPixel(((i + 0.5f) * px).toInt().coerceIn(0, bg.width - 1), ((j + 0.5f) * px).toInt().coerceIn(0, bg.height - 1))
+                lum[j * gw + i] = (0.2126f * Color.red(col) + 0.7152f * Color.green(col) + 0.0722f * Color.blue(col)) / 255
+            }
+        }
+        val lo = lum.min()
+        val hi = lum.max()
+        val far = Painter.farthest(ox, oy, w, h)
+        val levels = inks.size
+        val pixels = IntArray(gw * gh)
+        for (j in 0 until gh) {
+            for (i in 0 until gw) {
+                val tone =
+                    if (hi - lo < 0.06f) {
+                        1 - hypot((i + 0.5f) * px - ox, (j + 0.5f) * px - oy) / far
+                    } else {
+                        (lum[j * gw + i] - lo) / (hi - lo)
+                    }
+                val v = ((tone + (k - 0.5f) * 1.2f).coerceIn(0f, 1f)) * levels
+                var level = v.toInt()
+                if (v - level > bayer(i, j)) level++
+                if (level > 0) pixels[j * gw + i] = ink(levels - level.coerceAtMost(levels))
+            }
+        }
+        val small = Bitmap.createBitmap(pixels, gw, gh, Bitmap.Config.ARGB_8888)
+        c.drawBitmap(small, null, RectF(0f, 0f, gw * px, gh * px), Paint())
+        small.recycle()
+    }
+
+    /** The 8 by 8 Bayer threshold at ([i], [j]), from 0 to just under 1. */
+    fun bayer(
+        i: Int,
+        j: Int,
+    ): Float {
+        var v = 0
+        for (bit in 0 until 3) v = (v shl 2) or (((i xor j) shr bit and 1) shl 1) or (i shr bit and 1)
+        return (v + 0.5f) / 64
     }
 
     fun smooth(

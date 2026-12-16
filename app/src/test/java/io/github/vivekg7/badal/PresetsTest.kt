@@ -39,6 +39,15 @@ class PresetsTest {
         // A field added later must have a default, so recipes saved before it still load.
         val d = Json { ignoreUnknownKeys = true }.decodeFromString(Design.serializer(), """{"motif":"DOTS","future":1}""")
         assertEquals(Motif.DOTS, d.motif)
+        assertEquals(0, d.flutes)
+    }
+
+    @Test
+    fun thePickerShowsEachGroupTogether() {
+        assertEquals(Motif.entries.toSet(), Motif.grouped.toSet())
+        val groups = Motif.grouped.map { it.group }
+        // A group's patterns side by side: the group changes only as often as there are groups.
+        assertEquals(groups.distinct().size - 1, groups.zipWithNext().count { (a, b) -> a != b })
     }
 
     @Test

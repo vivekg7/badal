@@ -119,10 +119,28 @@ enum class Motif(
     WHIRL("Whirl", "Spirograph", turns = true, centred = true, seeded = true),
     WHIRLS("Whirls", "Spirograph", turns = true, seeded = true),
     HARMONOGRAPH("Harmonograph", "Spirograph", turns = true, centred = true, seeded = true),
+
+    // Plan 014. New patterns go last: a preset's palette follows its pattern's
+    // place in this list, so inserting one would recolour the gallery. The
+    // gallery and the picker show them in their group.
+    STAR_TILES("Star tiles", "Lines", turns = true, seeded = true),
+    ASANOHA("Asanoha", "Lines", turns = true),
+    HOUNDSTOOTH("Houndstooth", "Shapes", turns = true),
+    MULTI_TRUCHET("Truchet", "Shapes", turns = true, seeded = true),
+    CIRCUIT("Circuit", "Shapes", turns = true, seeded = true),
+    SOFT_SHAPES("Soft shapes", "Shapes", centred = true, seeded = true),
+    BULGE("Bulge", "Op art", turns = true, centred = true),
+    CHLADNI("Chladni", "Op art", centred = true, seeded = true),
+    DITHER("Dither", "Op art", centred = true),
     ;
 
     /** Colours its marks from the background under them, instead of in an ink: opacity is how much they vary. */
     val samples get() = this == LOW_POLY || this == VORONOI
+
+    companion object {
+        /** Every pattern, each group together, in the order the gallery and the picker show them. */
+        val grouped by lazy { entries.groupBy { it.group }.values.flatten() }
+    }
 }
 
 /**
@@ -156,6 +174,8 @@ data class Design(
     val grain: Int = 0,
     /** Darkened corners, in percent. */
     val vignette: Int = 0,
+    /** Fluted glass over it all, in percent: 0 is none, more is narrower reeds. */
+    val flutes: Int = 0,
 )
 
 const val INK_BLACK = 0xFF000000.toInt()

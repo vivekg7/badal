@@ -453,6 +453,7 @@ fun DesignPage(
                 Section("Finish") {
                     Setting("Grain", d.grain, 0..100, "%") { d = d.copy(grain = it) }
                     Setting("Vignette", d.vignette, 0..100, "%") { d = d.copy(vignette = it) }
+                    Setting("Fluted glass", d.flutes, 0..100, "%") { d = d.copy(flutes = it) }
                 }
             }
         }
@@ -466,7 +467,7 @@ private fun MotifPicker(
     onPick: (Motif) -> Unit,
 ) {
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(Motif.entries) { m ->
+        items(Motif.grouped) { m ->
             val sample = Presets.base(m).copy(fill = d.fill, colors = d.colors, angle = d.angle, inks = d.inks, seed = d.seed)
             val chosen = d.motif == m
             Column(Modifier.width(64.dp).clickable { onPick(m) }, horizontalAlignment = Alignment.CenterHorizontally) {
