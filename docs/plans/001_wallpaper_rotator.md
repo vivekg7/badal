@@ -36,7 +36,10 @@ overwrite the lock screen too.
 before the next wake, so neither screen visibly swaps. `ACTION_SCREEN_OFF` is
 delivered only to receivers registered by a running process, so
 `LockWatcher` is a foreground service (type `specialUse`) that runs only while
-a screen uses this trigger. Badal never asks for notification permission, so
+a screen uses this trigger. It stops itself when no longer needed, never by
+`stopService` from outside: a stop that lands before its `startForeground`
+crashes the app (`ForegroundServiceDidNotStartInTimeException`, seen on Play
+in 0.8.0). Badal never asks for notification permission, so
 on Android 13+ the service's notification is hidden. Samsung stops
 battery-restricted apps, so the Settings tab asks to be unrestricted (since
 plan [011](011_play_store.md) by opening App info, not the one-tap prompt).

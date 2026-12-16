@@ -12,6 +12,8 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -23,6 +25,11 @@ import kotlinx.coroutines.launch
  *
  * Badal never asks to post notifications, so on Android 13+ its notification
  * is hidden; the service shows in the Task Manager instead.
+ *
+ * It stops itself, never from outside: a stopService that reaches Android
+ * after startForegroundService but before onCreate's startForeground crashes
+ * the app (ForegroundServiceDidNotStartInTimeException), and a start then
+ * stop moments apart did exactly that.
  */
 class LockWatcher : Service() {
     private val screenOff =
@@ -48,6 +55,8 @@ class LockWatcher : Service() {
             }
         }
     private var night = 0
+    private var lastStart = 0
+    private var watch: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -73,6 +82,8 @@ class LockWatcher : Service() {
         // System broadcasts all; NOT_EXPORTED keeps other apps from sending them.
         registerReceiver(screenOff, heard, RECEIVER_NOT_EXPORTED)
         night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        // stopSelf(lastStart) does nothing while a newer start is on its way; onStartCommand checks that one.
+        watch = app.scope.launch(Dispatchers.Main) { app.store.state.collect { if (!needed(it)) stopSelf(lastStart) } }
     }
 
     /** The dark theme came on or went off. */
@@ -88,9 +99,14 @@ class LockWatcher : Service() {
         intent: Intent?,
         flags: Int,
         startId: Int,
-    ) = START_STICKY
+    ): Int {
+        lastStart = startId
+        if (!needed(app.store.state.value)) stopSelf(startId)
+        return START_STICKY
+    }
 
     override fun onDestroy() {
+        watch?.cancel()
         unregisterReceiver(screenOff)
         super.onDestroy()
     }
@@ -104,18 +120,14 @@ class LockWatcher : Service() {
             st.driven.any { st.rotation(it).onLock && Plan.rotates(st, it) } ||
                 st.modes.any { m -> m.cue != Cue.HAND && st.driven.any { m.album(it) != null } }
 
-        /** Start or stop the watcher to match [st]. */
+        /** Start the watcher if [st] needs it. One no longer needed stops itself. */
         fun sync(
             context: Context,
             st: State,
         ) {
-            val intent = Intent(context, LockWatcher::class.java)
-            if (!needed(st)) {
-                context.stopService(intent)
-                return
-            }
+            if (!needed(st)) return
             try {
-                context.startForegroundService(intent)
+                context.startForegroundService(Intent(context, LockWatcher::class.java))
             } catch (e: Exception) {
                 // Started from the background with no exemption. Android restarts a
                 // sticky service it stopped itself, and the next boot or app launch
