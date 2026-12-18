@@ -3,7 +3,6 @@ package io.github.vivekg7.badal
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import io.github.vivekg7.badal.ui.BadalTheme
 import io.github.vivekg7.badal.ui.Shell
 import io.github.vivekg7.badal.ui.dropCaches
@@ -11,7 +10,9 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        // No enableEdgeToEdge(): Android 15 and later draw every app edge to edge, the
+        // bar icons follow the theme (themes.xml), and the androidx call only adds
+        // bar colours and a cutout mode that Android 15 deprecated (Play flags them).
         super.onCreate(savedInstanceState)
         // Here, not in App: the process also starts for every alarm and screen-off,
         // and the shortcuts only need setting once someone has opened the app.

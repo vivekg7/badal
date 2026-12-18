@@ -2,6 +2,8 @@ package io.github.vivekg7.badal.ui
 
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+import android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -93,6 +95,8 @@ fun Viewer(
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window
     LaunchedEffect(chrome) {
         window?.insetsController?.run {
+            // Light bar icons over the black viewer, whatever the app theme asks for.
+            setSystemBarsAppearance(0, APPEARANCE_LIGHT_STATUS_BARS or APPEARANCE_LIGHT_NAVIGATION_BARS)
             systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             if (chrome) show(WindowInsets.Type.systemBars()) else hide(WindowInsets.Type.systemBars())
         }
